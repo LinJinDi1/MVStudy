@@ -1,4 +1,4 @@
-"""Ticket 24: real T1, F1, S1–S3 and R1/R2 on an isolated PostgreSQL schema."""
+"""Tickets 24 and 25: assignment reviews on an isolated PostgreSQL schema."""
 import os
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
@@ -129,3 +129,86 @@ def test_review_specific_file_and_recheck_access(app):
     denied = client.get(path, headers=teacher)
     assert denied.status_code == 404 and denied.json == client.get("/api/reviews/unknown", headers=teacher).json
     assert client.post("/api/reviews", headers=teacher, json=first).status_code == 404
+
+
+def test_diff_uses_bound_reference_and_original_submission(app):
+    client = app.test_client()
+    teacher = login(client, "t01", "Teach@123")
+    outside = login(client, "t02", "Teach@123")
+    student = login(client, "s01", "Stud@123")
+    path = "/api/reviews/diff"
+
+    def upload(actor, code):
+        result = client.post("/api/files", headers=actor, data={
+            "file": (BytesIO(code), "edge.py", "text/plain"),
+        })
+        assert result.status_code == 201
+        return result.json["file_id"]
+
+    def publish(reference):
+        result = client.post(f"/api/cases/{app.config['CASE_ID']}/versions", headers=teacher, json={
+            "title": "图像处理", "category": "边缘", "level": "入门", "description": "实验",
+            "materials": [{"kind": "reference", "title": "参考", "file_id": reference, "visibility": "staff"}],
+        })
+        assert result.status_code == 201, result.json
+
+    def submit(reference):
+        assignment = client.post("/api/assignments", headers=teacher, json={
+            "class_id": "c1", "case_id": app.config["CASE_ID"], "version": 2, "kind": "experiment",
+            "title": "对比", "instructions": "上传源码", "reference_file_id": reference,
+            "due_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+        })
+        assert assignment.status_code == 201, assignment.json
+        file_id = upload(student, b"x=2\n")
+        result = client.post(f"/api/assignments/{assignment.json['assignment_id']}/submissions",
+                             headers=student, json={"files": [{"file_id": file_id, "kind": "code"}]})
+        assert result.status_code == 201
+        return {"submission_id": result.json["submission_id"], "file_id": file_id}
+
+    reference = upload(teacher, b"x=1\n")
+    publish(reference)
+    target = submit(reference)
+    unbound = submit(None)
+    newer = upload(teacher, b"x=3\n")
+    publish(newer)
+    # Follow the teacher's actual selection path from T2/T3 through S2 to R3.
+    assignments = client.get("/api/assignments", headers=teacher).json["items"]
+    for row in assignments:
+        endpoint = "/api/assignments/" + row["assignment_id"]
+        task = client.get(endpoint, headers=teacher).json
+        if task.get("reference_file_id") == reference:
+            break
+    else:
+        pytest.fail("The published reference assignment is missing from the teacher's list")
+    gradebook = client.get(endpoint + "/gradebook", headers=teacher).json
+    selected = next(row for row in gradebook["items"] if row["submission_id"] == target["submission_id"])
+    versions = client.get(endpoint + "/submissions", headers=teacher,
+                          query_string={"student_id": selected["student_id"]}).json["items"]
+    version = next(item for item in versions if item["submission_id"] == selected["submission_id"])
+    file, = version["files"]
+    assert file["encoding"] == "utf-8" and file["kind"] == "code"
+    pair = {"submission_id": version["submission_id"], "file_id": file["file_id"],
+            "reference_file_id": task["reference_file_id"]}
+    result = client.post(path, headers=teacher, json=pair)
+    assert result.status_code == 200, result.json
+    assert result.json["diff"][-2:] == ["-x=1", "+x=2"]
+    assert result.json["added"] == result.json["removed"] == 1
+    assert result.cache_control.no_store
+    assert client.get(endpoint + "/gradebook", headers=teacher).json == gradebook
+    for body in (unbound, target):
+        absent = client.post(path, headers=teacher, json=body).json
+        assert absent["status"] == "no_reference" and absent["added"] is absent["removed"] is None
+        assert absent["diff"] == [] and absent["truncated"] is False
+    for invalid in ({**pair, "reference_file_id": newer}, {**unbound, "reference_file_id": reference},
+                    {**pair, "file_id": unbound["file_id"]}, {**pair, "reference_file_id": "invalid"}):
+        assert client.post(path, headers=teacher, json=invalid).status_code == 404
+    for actor in (student, outside):
+        for body in (pair, unbound):
+            assert client.post(path, headers=actor, json=body).status_code == 404
+    for body in ({**pair, "before": "x", "after": "y"}, {"file_id": "f"}, {**pair, "reference_file_id": None}):
+        assert client.post(path, headers=teacher, json=body).json["error"]["code"] == "invalid_diff"
+    assert client.post(path, headers=teacher, json={"before": "x", "after": "y"}).json["added"] == 1
+    assert client.post(path, headers=teacher, json={"before": "", "after": "a" * 524288}).status_code == 413
+    with app.extensions["session_factory"].begin() as session:
+        session.execute(text("DELETE FROM class_members WHERE user_id='u-t01' AND class_id='c1'"))
+    assert client.post(path, headers=teacher, json=pair).status_code == 404

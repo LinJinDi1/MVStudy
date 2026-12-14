@@ -1,12 +1,12 @@
 """Standalone MVP API. Reviews source text only; it never executes submissions."""
 from __future__ import annotations
 
-import difflib
 import uuid
 from datetime import datetime, timezone
 
 from flask import Blueprint, current_app, jsonify, request
 
+from .diff_service import compare_text, is_text_pair
 from .review_service import review_payload, review_source, rule_version_for
 
 review_api = Blueprint("review_demo", __name__, url_prefix="/api")
@@ -66,15 +66,9 @@ def compare_submissions():
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return jsonify({"error": {"code": "invalid_json", "message": "请求内容必须是 JSON 对象。"}}), 400
-    before, after = body.get("before"), body.get("after")
-    if not isinstance(before, str) or not isinstance(after, str):
-        return jsonify({"error": {"code": "invalid_diff", "message": "before 和 after 必须是文本。"}}), 400
-    diff = list(difflib.unified_diff(before.splitlines(), after.splitlines(), fromfile="提交前", tofile="提交后", lineterm=""))
-    # The first two lines are file headers. Only inspect change markers after them.
-    changes = diff[2:]
-    added = sum(line.startswith("+") for line in changes)
-    removed = sum(line.startswith("-") for line in changes)
-    return jsonify({"summary": f"共 {added} 行新增，{removed} 行删除。", "diff": diff[:1000]})
+    if not is_text_pair(body):
+        return _error("invalid_diff", "请提供 before 和 after 两段文本。", 400)
+    return jsonify(compare_text(**body))
 
 
 @review_api.errorhandler(413)
