@@ -6,7 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from mvstudy.domains.experiments import runner_online
 
-from .events import PendingToolEvent
+from .events import PendingToolEvent, failure_kind
 
 health_api = Blueprint("health", __name__, url_prefix="/api")
 
@@ -17,7 +17,8 @@ def live():
 
 
 @health_api.errorhandler(SQLAlchemyError)
-def unavailable(_error):
+def unavailable(error):
+    current_app.logger.warning("健康检查未就绪 (%s)", failure_kind(error))
     return {"status": "down", "error": {"code": "service_unavailable", "message": "服务尚未就绪。"}}, 503
 
 
@@ -34,7 +35,8 @@ def details():
         session.execute(select(PendingToolEvent.event_id).limit(1))
         try:
             online = runner_online(session)
-        except Exception:
+        except Exception as error:
+            current_app.logger.warning("调度器探测失败 (%s)", failure_kind(error))
             online = False
     return {
         "status": "ok" if online else "degraded",

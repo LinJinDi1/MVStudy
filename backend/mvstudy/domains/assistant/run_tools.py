@@ -5,18 +5,16 @@ from functools import partial
 from time import monotonic
 
 from flask import after_this_request, current_app, g
-from sqlalchemy import text
 
 from mvstudy.domains.experiments import RunError, catalog, enqueue_run, get_run
 
-from .events import deliver_pending, stage_event
+from .events import deliver_pending, failure_kind, limit_wait, stage_event
 from .turns import AssistantError
 
 
 def _call(tool, actor, params):
     with current_app.extensions["session_factory"]() as session:
-        remaining_ms = max(1, int((g.assistant_deadline - monotonic()) * 1000))
-        session.execute(text("SELECT set_config('statement_timeout', :ms, true)"), {"ms": str(remaining_ms)})
+        limit_wait(session, g.assistant_deadline)
         if tool == "catalog":
             return catalog(session, actor, params["case_id"], params["version"])
         try:
@@ -33,7 +31,7 @@ def _call(tool, actor, params):
             return result
         except Exception:
             session.rollback()
-            session.execute(text("SET LOCAL statement_timeout = '1s'"))
+            limit_wait(session, min(g.assistant_deadline, monotonic() + 1))
             stage_event(session, tool, actor, params, None)
             session.commit()
             raise
@@ -43,9 +41,9 @@ def _publish(response):
     # 结果已确定，E1 故障不能把已经受理的任务变成 503。
     try:
         with current_app.extensions["session_factory"]() as session:
-            deliver_pending(session)
-    except Exception:
-        current_app.logger.warning("工具事件待补发。")
+            deliver_pending(session, g.assistant_deadline)
+    except Exception as error:
+        current_app.logger.warning("工具事件待补发 (%s)", failure_kind(error))
     return response
 
 

@@ -142,7 +142,7 @@ def publish(client, teacher, case_id, algorithms):
 def lab(app, accounts):
     client = app.test_client()
     with app.extensions["engine"].begin() as conn:
-        conn.execute(text("TRUNCATE learning_events, run_outputs, runs"))
+        conn.execute(text("TRUNCATE pending_tool_events, learning_events, run_outputs, runs"))
     case_id = "lab-" + uuid4().hex[:10]
     publish(client, accounts["t01"], case_id, ["edge"])
     return {"case_id": case_id, "version": 1, "algorithm_id": "edge",
@@ -397,7 +397,7 @@ def test_assistant_rechecking_failed_run_never_submits_again(app, accounts, lab,
         )).all() == [("run.finished", "failed", 1), ("tool.finished", "succeeded", 3)]
 
 
-def test_assistant_replays_only_the_event_after_e1_recovers(app, accounts, lab):
+def test_assistant_replays_only_the_event_after_e1_recovers(app, accounts, lab, caplog):
     student = accounts["s01"]
     client = app.test_client()
     engine = app.extensions["engine"]
@@ -412,6 +412,8 @@ def test_assistant_replays_only_the_event_after_e1_recovers(app, accounts, lab):
         with engine.connect() as conn:
             pending = conn.scalar(text("SELECT payload FROM pending_tool_events"))
         assert pending["run_id"] == rid
+        assert pending["event_id"] in caplog.text and "IntegrityError" in caplog.text
+        assert lab["input_file_id"] not in caplog.text and "运行边缘检测" not in caplog.text
         assert set(pending) == {"event_id", "type", "occurred_at", "user_id", "tool", "status",
                                 "run_id", "case_id", "version", "class_id"}
         with pytest.raises(RuntimeError, match="补发"):
@@ -461,7 +463,11 @@ def test_assistant_duplicate_model_choices_do_not_retry_a_rejected_tool(accounts
         app.extensions["engine"].dispose()
 
 
-def test_assistant_timeout_while_waiting_to_enqueue_does_not_submit_late(app, accounts, lab):
+@pytest.mark.parametrize("lock, status, runs", [
+    ("LOCK TABLE runs IN SHARE MODE", 503, 0),
+    ("LOCK TABLE learning_events IN ACCESS EXCLUSIVE MODE", 200, 1),
+])
+def test_assistant_deadline_stops_late_enqueue_but_keeps_accepted_run(app, accounts, lab, lock, status, runs):
     from flask import g
     from mvstudy.domains.assistant import RUN_TOOLS, create_assistant_blueprint
 
@@ -471,11 +477,15 @@ def test_assistant_timeout_while_waiting_to_enqueue_does_not_submit_late(app, ac
     try:
         with ThreadPoolExecutor(1) as pool:
             with app.extensions["engine"].begin() as blocker:
-                blocker.execute(text("LOCK TABLE runs IN SHARE MODE"))
+                blocker.execute(text(lock))
                 request = pool.submit(limited.test_client().post, "/limited/assistant/turns",
                                       headers=accounts["s01"], json={**lab, "intent": "run", "message": "运行"})
-                assert request.result(timeout=5).status_code == 503
-        assert app.test_client().get("/api/runs", headers=accounts["s01"]).json["total"] == 0
+                response = request.result(timeout=0.9)
+                assert response.status_code == status
+        records = app.test_client().get("/api/runs", headers=accounts["s01"]).json
+        assert records["total"] == runs
+        if runs:
+            assert response.json["result"]["run_id"] == records["items"][0]["run_id"]
     finally:
         limited.extensions["engine"].dispose()
 
@@ -505,7 +515,7 @@ def test_health_details_require_current_operations_permission(app, accounts):
         assert restored.status_code == 200
 
 
-def test_health_probe_exception_is_sanitized_and_liveness_is_independent(app, monkeypatch):
+def test_health_probe_exception_is_sanitized_and_liveness_is_independent(app, monkeypatch, caplog):
     from mvstudy.domains.assistant import health
 
     def broken_probe(session):
@@ -517,6 +527,7 @@ def test_health_probe_exception_is_sanitized_and_liveness_is_independent(app, mo
     detail = client.get("/api/admin/health", headers=admin)
     assert detail.status_code == 200 and detail.json["status"] == "degraded"
     assert "private" not in detail.text
+    assert "RuntimeError" in caplog.text and "private connection string" not in caplog.text
     empty = make_url(app.config["DATABASE_URL"]).update_query_dict({"options": "-csearch_path=pg_catalog"})
     offline = create_app({"TESTING": True, "DATABASE_URL": empty.render_as_string(hide_password=False)})
     try:
