@@ -15,7 +15,9 @@ py -3.12 -m venv .venv-worker
 .\.venv-web\Scripts\python -m alembic check
 ```
 
-迁移从 `0008_case_algorithms` 接到 `0009_experiments_runs`。已存在的同编号同版本定义如不一致，升级会回滚，需核对登记版本而非覆盖。降回 0008 会删除运行记录、产物关联和学习事件；保留算法登记、案例绑定与 F1 文件。恢复历史运行需用备份。
+`0010_merge_runs_reviews` 合并 `0009_experiments_runs` 和 `0009_submission_reviews`。从任一分支执行 `alembic upgrade head` 会补齐另一条迁移，无需先降级。已存在的同编号同版本算法定义如不一致，升级会回滚，需核对登记版本而非覆盖。
+
+已有作业评审时，回退到 0008 会被评审约束拒绝。成功降回 0008 会删除运行记录、产物关联和学习事件；保留算法登记、案例绑定与 F1 文件。恢复历史运行需用备份。
 
 在两个终端分别运行以下两组命令。只在空的开发库初始化[平台种子](../platform/README.md#开发种子)。
 

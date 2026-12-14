@@ -55,16 +55,19 @@ def app(tmp_path_factory):
             instance.extensions["engine"].dispose()
 
 
-def test_upgrade_preserves_original_and_new_bindings(tmp_path_factory):
+def test_migration_history_has_one_head():
     from alembic.script import ScriptDirectory
+
+    heads = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()
+    assert len(heads) == 1, heads
+
+
+@pytest.mark.parametrize("branch", ["0009_experiments_runs", "0009_submission_reviews"])
+def test_upgrade_preserves_original_and_new_bindings(tmp_path_factory, branch):
     from mvstudy.db import build_engine, build_session_factory
     from mvstudy.domains.cases.seed import seed as seed_cases
 
     with private_database(tmp_path_factory) as config:
-        scripts = ScriptDirectory.from_config(config)
-        assert len(scripts.get_heads()) == 1
-        revisions = {revision.revision for revision in scripts.walk_revisions(head="head")}
-        assert {"0009_experiments_runs", "0009_submission_reviews"} <= revisions
         command.upgrade(config, "0008_case_algorithms")
         engine = build_engine()
         try:
@@ -76,6 +79,7 @@ def test_upgrade_preserves_original_and_new_bindings(tmp_path_factory):
                 conn.execute(text("INSERT INTO case_algorithms VALUES ('demo-edge',1,'edge','1')"))
                 before = conn.execute(text("SELECT * FROM materials ORDER BY material_id")).all()
 
+            command.upgrade(config, branch)
             command.upgrade(config, "head")
             command.check(config)
             with engine.begin() as conn:
