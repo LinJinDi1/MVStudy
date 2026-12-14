@@ -79,7 +79,7 @@ S1 的 code/archive/image 对应源码、代码包、截图。9 号保存提交�
 |---|---|---|---|
 | Q1 POST /questions | 5 提供给学⑧、师⑨、独⑥及 6；问题 {question:"高阈值的作用？",case_id:"edge-case",version:1}，可附班级 class_id；图像理解阶段可附可读 file_id | {status:"answered",answer:"…",citations:[{material_id:"m1",locator:"参数设置/第2段"}]}；无依据为 insufficient_evidence，说明写入 answer，citations:[] | 400 empty_question；404 not_found；503 service_unavailable |
 | G1 POST /assistant/turns | 6 提供给师⑨、独⑦及自由对话；{message:"运行边缘检测",case_id:"edge-case",version:1}，按需附 input_file_id/algorithm_id/algorithm_version/params 或 run_id、submission_id/file_id、class_id/from/to；显式入口可传 intent | {intent:"run",state:"submitted",result:{run_id:"r1",status:"queued"}}；缺图为 {intent:"run",state:"needs_input",missing:["input_file_id"],message:"请选择图片"} | 400 unsupported_intent；404 not_found；503 service_unavailable |
-| H1 GET /health；GET /admin/health | 6 汇总，1 号首页读；前者仅存活，后者需运维权限 | {status:"ok"}；管理员另有 services:[{name:"runner",status:"ok"}]，故障为 degraded/down | 403 forbidden（详细状态）；503 service_unavailable（服务未就绪） |
+| H1 GET /health；GET /admin/health | 6 汇总，1 号首页读；前者仅存活，后者需管理员角色及 admin.health 权限 | {status:"ok"}；管理员另有 services:[{name:"database",status:"ok"},{name:"runner",status:"ok"}]；调度器离线或探测异常时整体为 degraded | 403 forbidden（详细状态）；503 service_unavailable（未就绪，status:"down"） |
 
 **6 号工具映射：** ask_course(question,case_id,version) → Q1；run_algorithm(case_id,version,algorithm_id,algorithm_version,input_file_id,params) → A2；get_run(run_id) → A3；review_submission(submission_id,file_id) → R1；class_summary(class_id,from,to) → E2。actor 由服务端传递。G1 的 intent 为 question/run/run_status/review/analytics；除提交和追问外 state=completed，result 直接使用目标接口响应。续答时客户端带回已有选择和补齐字段。粘贴源码及源码差异直接走 7 号本地入口；自然语言评审仅传授权文件标识。H1 在平台网关汇总，原型探针留在 7 号服务内部。
 

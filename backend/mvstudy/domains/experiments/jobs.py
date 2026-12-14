@@ -5,7 +5,7 @@ from __future__ import annotations
 from io import BytesIO
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
 
 from mvstudy.domains.cases import case_version_exists, is_algorithm_bound, list_algorithm_bindings
@@ -15,7 +15,20 @@ from . import registry
 from .models import Algorithm, Run, RunOutput
 
 MAX_SIDE = 4096
+RUNNER_LOCK = 310320
 _FIELDS = {"case_id", "version", "algorithm_id", "algorithm_version", "input_file_id", "params", "class_id"}
+
+
+def runner_online(session: Session) -> bool:
+    """只读观察本库单调度器持有的 bigint 会话锁，探针不能抢锁。"""
+    return bool(session.scalar(text("""
+        SELECT EXISTS (
+            SELECT FROM pg_locks
+            WHERE locktype = 'advisory' AND granted AND mode = 'ExclusiveLock'
+              AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+              AND classid = 0 AND objid = :key AND objsubid = 1
+        )
+    """), {"key": RUNNER_LOCK}))
 
 
 class RunError(Exception):
@@ -105,6 +118,13 @@ def _check_image(data: bytes):
 
 
 def submit_run(session: Session, actor: dict, body: dict) -> dict:
+    result = enqueue_run(session, actor, body)
+    session.commit()
+    return result
+
+
+def enqueue_run(session: Session, actor: dict, body: dict) -> dict:
+    """A2 入队；调用方可在同一事务中保存工具事件后再提交。"""
     owner_id = require_access(actor, create=True)
     spec, params = validate_input(body)
     class_id = body.get("class_id")
@@ -114,7 +134,8 @@ def submit_run(session: Session, actor: dict, body: dict) -> dict:
     if not is_algorithm_bound(session, body["case_id"], body["version"],
                               body["algorithm_id"], body["algorithm_version"]):
         raise RunError("not_found", "该案例版本未绑定此算法。", 404)
-    if not session.get(Algorithm, (body["algorithm_id"], body["algorithm_version"])).deployed:
+    algorithm = session.get(Algorithm, (body["algorithm_id"], body["algorithm_version"]))
+    if algorithm is None or not algorithm.deployed:
         raise RunError("service_unavailable", "此算法尚未部署，暂时无法运行。", 503)
     source = read_file(session, actor, body["input_file_id"])
     if source is None:
@@ -127,7 +148,6 @@ def submit_run(session: Session, actor: dict, body: dict) -> dict:
         algorithm_id=body["algorithm_id"], algorithm_version=body["algorithm_version"],
         input_file_id=body["input_file_id"], params=params, timeout_s=spec["timeout_s"],
     ))
-    session.commit()
     return {"run_id": run_id, "status": "queued"}
 
 

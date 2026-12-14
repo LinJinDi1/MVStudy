@@ -142,7 +142,7 @@ def publish(client, teacher, case_id, algorithms):
 def lab(app, accounts):
     client = app.test_client()
     with app.extensions["engine"].begin() as conn:
-        conn.execute(text("TRUNCATE learning_events, run_outputs, runs"))
+        conn.execute(text("TRUNCATE pending_tool_events, learning_events, run_outputs, runs"))
     case_id = "lab-" + uuid4().hex[:10]
     publish(client, accounts["t01"], case_id, ["edge"])
     return {"case_id": case_id, "version": 1, "algorithm_id": "edge",
@@ -272,6 +272,273 @@ def enqueue(client, headers, lab):
     response = client.post("/api/runs", json=lab, headers=headers)
     assert response.status_code == 202, response.json
     return response.json["run_id"]
+
+
+TURNS = "/api/assistant/turns"
+
+
+def test_assistant_prompts_with_the_selected_versions_catalog_without_guessing(app, accounts, lab):
+    client = app.test_client()
+    student = accounts["s01"]
+    body = {"intent": "run", "message": "帮我处理这张图", "case_id": lab["case_id"],
+            "version": 1, "input_file_id": lab["input_file_id"], "params": {}}
+    answer = client.post(TURNS, headers=student, json=body).json
+    assert answer["state"] == "needs_input"
+    assert answer["missing"] == ["algorithm_id", "algorithm_version"]
+    assert "edge/1" in answer["message"] and "sobel" not in answer["message"]
+    assert client.post(TURNS, headers=student, json={**body, "version": 2}).status_code == 404
+    for case_id, algorithms, status in [("reading", [], 404), ("undeployed", ["deep-classify"], 503)]:
+        publish(client, accounts["t01"], case_id, algorithms)
+        assert client.post(TURNS, headers=student, json={**body, "case_id": case_id}).status_code == status
+    assert client.get("/api/runs", headers=student).json["total"] == 0
+
+
+def test_assistant_asks_then_submits_one_real_run_and_reads_its_output(app, accounts, lab):
+    from mvstudy.domains.experiments.worker import run_forever
+
+    client = app.test_client()
+    student = accounts["s01"]
+    body = {**lab, "intent": "run", "message": "运行边缘检测", "class_id": "c1"}
+    image = body.pop("input_file_id")
+    question = client.post(TURNS, headers=student, json=body)
+    assert question.json == {"intent": "run", "state": "needs_input",
+                             "missing": ["input_file_id"], "message": "请选择图片"}
+    assert client.get("/api/runs", headers=student).json["total"] == 0
+    response = client.post(TURNS, headers=student, json={**body, "input_file_id": image})
+    assert response.status_code == 200, response.json
+    rid = response.json["result"]["run_id"]
+    assert response.json == {"intent": "run", "state": "submitted",
+                             "result": {"run_id": rid, "status": "queued"}}
+    query = {"intent": "run_status", "message": "算好了吗？", "run_id": rid}
+    queued = client.post(TURNS, headers=student, json=query).json
+    assert queued["result"]["status"] == "queued"
+    admin = login(client, "a01")
+    with ThreadPoolExecutor(1) as pool:
+        # 暂缓产物登记，让两个入口都能观察到同一次 running。
+        with app.extensions["engine"].begin() as blocker:
+            blocker.execute(text("LOCK TABLE run_outputs IN SHARE MODE"))
+            worker = pool.submit(run_forever, once=True)
+            deadline = time.monotonic() + 10
+            while client.get(f"/api/runs/{rid}", headers=student).json["status"] == "queued":
+                assert time.monotonic() < deadline and not worker.done()
+                time.sleep(0.05)
+            assert client.post(TURNS, headers=student, json=query).json["result"]["status"] == "running"
+            health = client.get("/api/admin/health", headers=admin).json
+            assert health["status"] == "ok" and {"name": "runner", "status": "ok"} in health["services"]
+        assert worker.result(timeout=15) == 1
+    result = client.get(f"/api/runs/{rid}", headers=student).json
+    assert result["status"] == "succeeded"
+    assert client.post(TURNS, headers=student, json=query).json == {
+        "intent": "run_status", "state": "completed", "result": result,
+    }
+    assert client.get("/api/runs", headers=student).json["items"] == [result]
+    output, = result["outputs"]
+    file_url = "/api/files/" + output["file_id"]
+    with Image.open(BytesIO(client.get(file_url, headers=student).data)) as edge:
+        assert list(edge.convert("L").crop((0, 0, 8, 1)).getdata()) == [0, 0, 0, 255, 255, 0, 0, 0]
+    other = accounts["s02"]
+    assert client.post(TURNS, headers=other, json=query).status_code == 404
+    assert client.get(file_url, headers=other).status_code == 404
+    with app.extensions["engine"].connect() as conn:
+        events = conn.execute(text(
+            "SELECT tool, status, user_id, class_id, run_id FROM learning_events "
+            "WHERE type = 'tool.finished' ORDER BY occurred_at"
+        )).all()
+    assert events == [
+        ("run_algorithm", "succeeded", "u-s01", "c1", rid),
+        ("get_run", "succeeded", "u-s01", None, rid),
+        ("get_run", "succeeded", "u-s01", None, rid),
+        ("get_run", "succeeded", "u-s01", None, rid),
+        ("get_run", "failed", "u-s02", None, None),
+    ]
+
+
+def test_assistant_rejects_spoofing_and_preserves_run_errors(app, accounts, lab):
+    client = app.test_client()
+    body = {**lab, "intent": "run", "message": "运行边缘检测"}
+    assert client.post(TURNS, headers={"X-Actor": '{"user_id":"u-s01"}'}, json=body).status_code == 401
+    for user, fields, status, code in [
+        ("t01", {}, 403, "forbidden"),
+        ("s02", {}, 404, "not_found"),
+        ("s01", {"class_id": "c2"}, 404, "not_found"),
+        ("s01", {"algorithm_version": "2"}, 404, "not_found"),
+        ("s01", {"params": {"low": 151, "high": 150}}, 400, "invalid_params"),
+    ]:
+        response = client.post(TURNS, headers=accounts[user], json={**body, **fields})
+        assert (response.status_code, response.json["error"]["code"]) == (status, code)
+    assert client.get("/api/runs", headers=accounts["s01"]).json["total"] == 0
+    with app.extensions["engine"].connect() as conn:
+        assert conn.scalar(text(
+            "SELECT count(*) FROM learning_events WHERE type='tool.finished' AND status='failed' "
+            "AND class_id IS NULL AND case_id IS NULL AND run_id IS NULL"
+        )) == 5
+
+
+def test_assistant_rechecking_failed_run_never_submits_again(app, accounts, lab, monkeypatch):
+    from mvstudy.domains.experiments import worker
+
+    client = app.test_client()
+    headers = accounts["s01"]
+    response = client.post(TURNS, headers=headers, json={**lab, "intent": "run", "message": "开始运行"})
+    rid = response.json["result"]["run_id"]
+    monkeypatch.setattr(worker, "COMMAND", ["missing-experiment-interpreter-qa22"])
+    assert worker.run_forever(once=True) == 1
+    result = client.get(f"/api/runs/{rid}", headers=headers).json
+    assert result["status"] == "failed" and result["error"]["code"] == "start_failed"
+    for _ in range(2):
+        query = {**lab, "intent": "run_status", "message": "失败了吗？", "run_id": rid}
+        assert client.post(TURNS, headers=headers, json=query).json == {
+            "intent": "run_status", "state": "completed", "result": result,
+        }
+    assert client.get("/api/runs", headers=headers).json["items"] == [result]
+    with app.extensions["engine"].connect() as conn:
+        assert conn.execute(text(
+            "SELECT type, status, count(*) FROM learning_events GROUP BY type, status ORDER BY type"
+        )).all() == [("run.finished", "failed", 1), ("tool.finished", "succeeded", 3)]
+
+
+def test_assistant_replays_only_the_event_after_e1_recovers(app, accounts, lab, caplog):
+    student = accounts["s01"]
+    client = app.test_client()
+    engine = app.extensions["engine"]
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE learning_events ADD CONSTRAINT refuse_tool CHECK(type <> 'tool.finished')"))
+    try:
+        response = client.post(TURNS, headers=student, json={
+            **lab, "intent": "run", "message": "运行边缘检测",
+        })
+        assert response.status_code == 200, response.json
+        rid = response.json["result"]["run_id"]
+        with engine.connect() as conn:
+            pending = conn.scalar(text("SELECT payload FROM pending_tool_events"))
+        assert pending["run_id"] == rid
+        assert pending["event_id"] in caplog.text and "IntegrityError" in caplog.text
+        assert lab["input_file_id"] not in caplog.text and "运行边缘检测" not in caplog.text
+        assert set(pending) == {"event_id", "type", "occurred_at", "user_id", "tool", "status",
+                                "run_id", "case_id", "version", "class_id"}
+        with pytest.raises(RuntimeError, match="补发"):
+            command.downgrade(Config("alembic.ini"), "0010_merge_runs_reviews")
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE learning_events DROP CONSTRAINT refuse_tool"))
+
+    fresh = create_app({"TESTING": True})
+    try:
+        query = {"intent": "run_status", "message": "查看进度", "run_id": rid}
+        assert fresh.test_client().post(TURNS, headers=student, json=query).json["result"]["run_id"] == rid
+    finally:
+        fresh.extensions["engine"].dispose()
+    assert client.get("/api/runs", headers=student).json["total"] == 1
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM pending_tool_events")) == 0
+        assert conn.execute(text(
+            "SELECT event_id, occurred_at, run_id FROM learning_events WHERE tool='run_algorithm'"
+        )).one() == (pending["event_id"], datetime.fromisoformat(pending["occurred_at"]), rid)
+
+
+def test_assistant_duplicate_model_choices_do_not_retry_a_rejected_tool(accounts, lab):
+    from flask import g
+    from mvstudy.domains.assistant import RUN_TOOLS, create_assistant_blueprint
+    from mvstudy.domains.assistant.test_turns import RepeatingModel
+
+    model = RepeatingModel("run_algorithm", {})
+    app = create_app({"TESTING": True})
+    app.register_blueprint(create_assistant_blueprint(lambda: g.current_actor, RUN_TOOLS, model),
+                           url_prefix="/fixed", name="fixed")
+    try:
+        client = app.test_client()
+        student = accounts["s01"]
+        body = {**lab, "message": "运行边缘检测"}
+        path = "/fixed/assistant/turns"
+        assert client.post(path, headers=student, json={**body, "params": {"low": -1}}).status_code == 400
+        assert client.get("/api/runs", headers=student).json["total"] == 0
+        rid = client.post(path, headers=student, json=body).json["result"]["run_id"]
+        assert client.get("/api/runs", headers=student).json["total"] == 1
+        with app.extensions["engine"].connect() as conn:
+            assert conn.execute(text(
+                "SELECT status, run_id FROM learning_events WHERE tool='run_algorithm' ORDER BY occurred_at"
+            )).all() == [("failed", None), ("succeeded", rid)]
+        assert model.inputs == [[{"role": "user", "content": "运行边缘检测"}]] * 2
+    finally:
+        app.extensions["engine"].dispose()
+
+
+@pytest.mark.parametrize("lock, status, runs", [
+    ("LOCK TABLE runs IN SHARE MODE", 503, 0),
+    ("LOCK TABLE learning_events IN ACCESS EXCLUSIVE MODE", 200, 1),
+])
+def test_assistant_deadline_stops_late_enqueue_but_keeps_accepted_run(app, accounts, lab, lock, status, runs):
+    from flask import g
+    from mvstudy.domains.assistant import RUN_TOOLS, create_assistant_blueprint
+
+    limited = create_app({"TESTING": True})
+    limited.register_blueprint(create_assistant_blueprint(lambda: g.current_actor, RUN_TOOLS, timeout_s=0.3),
+                               url_prefix="/limited", name="limited")
+    try:
+        with ThreadPoolExecutor(1) as pool:
+            with app.extensions["engine"].begin() as blocker:
+                blocker.execute(text(lock))
+                request = pool.submit(limited.test_client().post, "/limited/assistant/turns",
+                                      headers=accounts["s01"], json={**lab, "intent": "run", "message": "运行"})
+                response = request.result(timeout=0.9)
+                assert response.status_code == status
+        records = app.test_client().get("/api/runs", headers=accounts["s01"]).json
+        assert records["total"] == runs
+        if runs:
+            assert response.json["result"]["run_id"] == records["items"][0]["run_id"]
+    finally:
+        limited.extensions["engine"].dispose()
+
+
+def test_health_details_require_current_operations_permission(app, accounts):
+    client = app.test_client()
+    admin = login(client, "a01")
+    path = "/api/admin/health"
+    assert client.get("/api/health").json == {"status": "ok"}
+    assert client.get("/api/health", headers=admin).json == {"status": "ok"}
+    assert client.get(path).status_code == 401
+    for user in ("t01", "s01"):
+        denied = client.get(path, headers=accounts[user])
+        assert denied.status_code == 403 and "services" not in denied.json
+    response = client.get(path, headers=admin)
+    assert response.status_code == 200 and response.json["status"] == "degraded"
+    assert {"name": "runner", "status": "down"} in response.json["services"]
+    permissions = client.get("/api/me", headers=admin).json["permissions"]
+    assert "admin.health" in permissions
+    try:
+        updated = client.patch("/api/admin/roles/admin", headers=admin,
+                               json={"permissions": [p for p in permissions if p != "admin.health"]})
+        assert updated.status_code == 200
+        assert client.get(path, headers=admin).status_code == 403
+    finally:
+        restored = client.patch("/api/admin/roles/admin", headers=admin, json={"permissions": permissions})
+        assert restored.status_code == 200
+
+
+def test_health_probe_exception_is_sanitized_and_liveness_is_independent(app, monkeypatch, caplog):
+    from mvstudy.domains.assistant import health
+
+    def broken_probe(session):
+        raise RuntimeError("private connection string")
+
+    client = app.test_client()
+    admin = login(client, "a01")
+    monkeypatch.setattr(health, "runner_online", broken_probe)
+    detail = client.get("/api/admin/health", headers=admin)
+    assert detail.status_code == 200 and detail.json["status"] == "degraded"
+    assert "private" not in detail.text
+    assert "RuntimeError" in caplog.text and "private connection string" not in caplog.text
+    empty = make_url(app.config["DATABASE_URL"]).update_query_dict({"options": "-csearch_path=pg_catalog"})
+    offline = create_app({"TESTING": True, "DATABASE_URL": empty.render_as_string(hide_password=False)})
+    try:
+        client = offline.test_client()
+        assert client.get("/api/health", headers=admin).json == {"status": "ok"}
+        unavailable = client.get("/api/admin/health", headers=admin)
+        assert unavailable.status_code == 503 and unavailable.json["status"] == "down"
+        assert unavailable.json["error"]["code"] == "service_unavailable"
+        assert "services" not in unavailable.json
+    finally:
+        offline.extensions["engine"].dispose()
 
 
 def test_teacher_can_read_submitted_output_but_not_private_run(app, accounts, lab):

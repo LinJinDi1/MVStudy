@@ -19,7 +19,7 @@ from mvstudy.domains.platform import FileTooLarge, file_transaction, read_file
 
 from . import events, registry
 from .course_catalog import COURSE_ALGORITHMS
-from .jobs import RunError
+from .jobs import RUNNER_LOCK, RunError
 from .models import Algorithm, Run, RunOutput
 
 log = logging.getLogger(__name__)
@@ -103,7 +103,7 @@ def run_forever(*, once: bool = False) -> int:
     try:
         with engine.connect() as conn:
             # 会话锁直到专用连接关闭才释放。第二个调度器不能把活跃任务判为遗留任务。
-            if not conn.scalar(text("SELECT pg_try_advisory_lock(310320)")):
+            if not conn.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": RUNNER_LOCK}):
                 raise RuntimeError("当前数据库已有实验调度器运行。")
             # Web 与算法环境隔离，只由拿到锁的 worker 报告可运行版本。
             for spec in COURSE_ALGORITHMS:

@@ -211,6 +211,9 @@ printf 'hello mvstudy\n' > /tmp/t.txt
 | `analytics.read` | 读取班级学情与周报 |
 | `admin.users` | 管理用户：列表、新建、启停 |
 | `admin.roles` | 管理角色与权限 |
+| `admin.health` | 管理员读取 [H1 服务健康详情](../assistant/README.md#h1-服务状态) |
+
+新建的开发种子给管理员 `admin.health`。升级已有库不会覆盖角色，需在「角色权限 → 管理员」勾选该项并保存。撤销后下一次查询立即生效。
 
 管理页的中文说明在 `frontend/src/features/platform/permission-notes.ts`；新增权限码时两边同时登记。
 
