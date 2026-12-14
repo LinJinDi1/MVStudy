@@ -86,7 +86,7 @@ class PrivateReviewTest(unittest.TestCase):
             ({"source": "pass", "language": []}, 400, "invalid_language"),
             ({"source": "pass", "language": "ruby"}, 400, "unsupported_language"),
             ({"source": "pass", "submission_id": "s-1"}, 400, "invalid_source"),
-            ({"submission_id": "s-1", "file_id": "f-1"}, 400, "invalid_source"),
+            ({"submission_id": "s-1", "file_id": "f-1"}, 404, "not_found"),
             ({"source": "x" * (512 * 1024)}, 413, "payload_too_large"),
         ):
             with self.subTest(error=error):

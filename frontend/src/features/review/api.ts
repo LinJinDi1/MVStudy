@@ -12,7 +12,14 @@ type Finding = {
   suggestion: string
 }
 export type ReviewLanguage = 'python' | 'c' | 'java'
-export type Review = { review_id: string; rule_version: string; summary: string; findings: Finding[] }
+export type Review = {
+  review_id: string
+  submission_id: string | null
+  file_id?: string | null
+  rule_version: string
+  summary: string
+  findings: Finding[]
+}
 
 async function send(path: string, init: RequestInit, authenticated: boolean): Promise<Review> {
   const headers = new Headers(init.headers)

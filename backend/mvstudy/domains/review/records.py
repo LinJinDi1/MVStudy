@@ -1,10 +1,10 @@
-"""Persistent records for authenticated pasted-code reviews."""
+"""Persistent records for authenticated paste and submission reviews."""
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Text, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,8 +15,14 @@ class ReviewRecord(Base):
     __tablename__ = "reviews"
     __table_args__ = (
         CheckConstraint(
-            "mode = 'paste' AND submission_id IS NULL AND file_id IS NULL",
-            name="ck_reviews_paste_only",
+            "(mode = 'paste' AND submission_id IS NULL AND file_id IS NULL) OR "
+            "(mode = 'submission' AND submission_id IS NOT NULL AND file_id IS NOT NULL)",
+            name="ck_reviews_source",
+        ),
+        ForeignKeyConstraint(
+            ["submission_id", "file_id"],
+            ["submission_files.submission_id", "submission_files.file_id"],
+            name="fk_reviews_submission_file",
         ),
         CheckConstraint("status = 'completed'", name="ck_reviews_completed"),
     )
