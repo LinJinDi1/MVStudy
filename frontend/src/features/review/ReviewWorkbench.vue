@@ -1,9 +1,24 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
-import { RouterLink } from 'vue-router'
-import { fetchReview, reviewSource, type Review, type ReviewLanguage } from './api'
+import { computed, inject, reactive, ref, watch } from 'vue'
+import { RouterLink, routeLocationKey } from 'vue-router'
+import { currentActor } from '../platform'
+import SubmissionDiff from './SubmissionDiff.vue'
+import ReviewSubmissionPicker from './ReviewSubmissionPicker.vue'
+import { fetchReview, reviewSource, reviewSubmission, type Review, type ReviewLanguage } from './api'
 
 const props = defineProps<{ authenticated?: boolean }>()
+const route = inject(routeLocationKey, null)
+const hasSelection = computed(() => props.authenticated && route &&
+  ('submission_id' in route.query || 'file_id' in route.query))
+const mayReview = computed(() => currentActor.value?.role_id === 'teacher' &&
+  currentActor.value.permissions.includes('grade.write'))
+const target = computed(() => {
+  if (!hasSelection.value || !route || !mayReview.value) return null
+  const { submission_id, file_id } = route.query
+  if (typeof submission_id !== 'string' || typeof file_id !== 'string') return null
+  if (![submission_id, file_id].every(id => /^[A-Za-z0-9_-]+$/.test(id))) return null
+  return { submission_id, file_id }
+})
 const lookupId = ref('')
 const editor = ref<HTMLTextAreaElement | null>(null)
 const language = ref<ReviewLanguage>('python')
@@ -52,23 +67,33 @@ async function copyReviewId() {
   }
 }
 
+watch(target, () => {
+  displayedReview.value = null
+  error.value = ''
+  loading.value = false
+})
+
 async function loadResult(action: () => Promise<Review>, code: ReviewedCode | null = null) {
   if (loading.value) return
+  const selected = target.value
   loading.value = true
   error.value = ''
   displayedReview.value = null
   copying.value = false
   copyFeedback.value = ''
   try {
-    displayedReview.value = { report: await action(), code }
+    const report = await action()
+    if (selected === target.value) displayedReview.value = { report, code }
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '无法连接评审服务'
+    if (selected === target.value) error.value = e instanceof Error ? e.message : '无法连接评审服务'
   } finally {
-    loading.value = false
+    if (selected === target.value) loading.value = false
   }
 }
 
 function review() {
+  const selected = target.value
+  if (selected) return void loadResult(() => reviewSubmission(selected))
   const code = { source: source.value, language: language.value }
   void loadResult(() => reviewSource(code.source, props.authenticated, code.language), code)
 }
@@ -114,16 +139,24 @@ function restoreReview() {
     <aside class="rail"><div class="brand">知</div><div class="rail-icon active">⌘</div><div class="rail-icon">▤</div><div class="rail-icon">⚙</div><div class="avatar">助</div></aside>
     <main>
       <header><div><div class="eyebrow">TEACHING ASSISTANT / TASK 07</div><h1>代码智能评审</h1><p>静态建议与代码变化检查 · 学生代码不会在此运行</p></div><RouterLink v-if="authenticated" class="badge" to="/">返回首页</RouterLink><span v-else class="badge">本地演示</span></header>
-      <section class="stats"><article><span>评审模式</span><b>静态分析</b><small>不执行学生提交</small></article><article><span>检查维度</span><b>{{ details.checks }}</b><small>按所选语言检查</small></article><article><span>算法工具</span><b>接口待接入</b><small>仅允许预封装教学算法</small></article></section>
-      <form v-if="authenticated" class="review-lookup" @submit.prevent="restoreReview">
+      <ReviewSubmissionPicker v-if="authenticated && mayReview" :key="currentActor?.user_id" />
+      <div v-if="hasSelection && !target" class="notice error" role="alert">
+        {{ mayReview ? '作业链接不完整，请从批改页重新选择版本和文件。' : '当前账号无权评审作业。' }}
+        <RouterLink to="/reviews">返回粘贴评审</RouterLink>
+      </div>
+      <section v-if="!hasSelection" class="stats"><article><span>评审模式</span><b>静态分析</b><small>不执行学生提交</small></article><article><span>检查维度</span><b>{{ details.checks }}</b><small>按所选语言检查</small></article><article><span>算法工具</span><b>接口待接入</b><small>仅允许预封装教学算法</small></article></section>
+      <form v-if="authenticated && !hasSelection" class="review-lookup" @submit.prevent="restoreReview">
         <label for="review-id">按编号找回评审</label>
         <div class="review-lookup-controls">
           <input id="review-id" v-model="lookupId" type="text" required placeholder="粘贴评审编号" />
           <button type="submit" :disabled="loading || !lookupId.trim()">查询</button>
         </div>
       </form>
-      <section class="workspace">
-        <div class="panel editor">
+      <section v-if="!hasSelection || target" class="workspace">
+        <SubmissionDiff v-if="target" :key="target.submission_id + '/' + target.file_id" class="panel" :target="target">
+          <button type="button" :disabled="loading" @click="review">{{ loading ? '分析中…' : '静态评审' }}</button>
+        </SubmissionDiff>
+        <div v-else class="panel editor">
           <div class="panel-head">
             <div><strong>提交代码</strong><small>{{ details.filename }}</small></div>
             <label class="review-language">
@@ -147,7 +180,7 @@ function restoreReview() {
           <div v-else-if="isStale" class="notice review-stale" role="status">
             <strong>代码或语言已修改。</strong> 请重新开始评审，查看当前版本的建议。
           </div>
-          <div v-else-if="!result" class="empty"><div class="spark">✦</div><b>等待开始评审</b><span>提交代码后，建议会显示在这里。</span></div>
+          <div v-else-if="!result" class="empty"><div class="spark">✦</div><b>等待开始评审</b><span>{{ target ? '点击“静态评审”检查选中的文件。' : '提交代码后，建议会显示在这里。' }}</span></div>
           <div v-else class="findings">
             <div class="summary" role="status">{{ result.summary }} · 规则版本 {{ result.rule_version }}</div>
             <div v-if="authenticated" class="review-record-id">
@@ -160,7 +193,11 @@ function restoreReview() {
             </div>
             <p v-if="result.submission_id && result.file_id" class="review-location-note">
               作业提交 <code>{{ result.submission_id }}</code> · 文件 <code>{{ result.file_id }}</code><br>
-              行号对应这次提交的原文件，与左侧编辑框无关。
+              行号对应这次提交的原文件。
+              <RouterLink
+                v-if="!target && mayReview"
+                :to="{ name: 'reviews', query: { submission_id: result.submission_id, file_id: result.file_id } }"
+              >打开作业对比</RouterLink>
             </p>
             <p v-else-if="!reviewedCode" class="review-location-note">历史评审未保存源码，行号仅供参考。</p>
             <p v-else-if="count" class="review-location-note">点击行号可跳到编辑框中的对应代码。</p>
