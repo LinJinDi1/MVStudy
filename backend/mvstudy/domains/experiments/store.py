@@ -1,11 +1,6 @@
-"""运行记录与本地受控文件的临时存储（03/13 号票的本地样例路径）。
-
-正式版由 20 号票替换为 PostgreSQL runs（行锁 + SKIP LOCKED）与 01 号 F1 文件能力。
-本模块只提供本域内部使用的接口；对外只经 routes.py 的 A1–A3 暴露。
-"""
+"""仅供无库演示宿主使用的进程内记录，正式作业使用 PostgreSQL 和 F1。"""
 from __future__ import annotations
 
-import os
 import threading
 import time
 import uuid

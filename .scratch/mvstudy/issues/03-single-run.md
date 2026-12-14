@@ -17,4 +17,4 @@
 - 测试命令：`cd backend && PYTHONPATH=. python -m pytest mvstudy/domains/experiments -q`。
 - 结果：11 passed。含已知 8×8 小图（左黑右白）断言边缘落在 x=3/4、越界与未知参数 400 且不产生运行记录、两人独立 run_id 且不可交叉读、失败带原因并可重试、queued/running 与 succeeded 可区分。
 - 结构：`python tools/check_layout.py` 通过；`cd frontend && npm run build` 通过。
-- 未闭合项：终态 `run.finished` 事件已定义并用 no-op publisher 占位，待 15 号票（8 号）交付 E1 `record_event` 后注入；不阻塞本票。
+- 原样例的 publisher 仅用于无库演示；正式宿主的独立进程、终态事件与补发见 [20 号本地验收](20-jobs.md)。

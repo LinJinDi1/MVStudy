@@ -1,279 +1,320 @@
 <script setup lang="ts">
-import { computed, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { currentActor } from '../platform'
 import {
-  fetchOutput, getRun, listAlgorithms, registerLocalImage, submitRun,
-  type Algorithm, type Run,
+  fetchInput, fetchOutput, getRun, listAlgorithms, registerLocalImage, submitRun,
+  type Algorithm, type Catalog, type ParamValue, type Run,
 } from './api'
 
-/**
- * 14 号票：案例与版本从 URL 取，不再写死 edge-case/1。
- * `/cases/:caseId/versions/:version/experiments` 是唯一入口，
- * 直接输错地址时下面会提示回案例详情，而不是静默地在别的案例上跑。
- */
 const route = useRoute()
 const caseId = computed(() => String(route.params.caseId ?? ''))
-const version = computed(() => {
-  const parsed = Number(route.params.version)
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : 0
-})
-const detailPath = computed(() => `/cases/${caseId.value}/versions/${version.value}`)
-
-const canRun = computed(() => currentActor.value?.permissions.includes('run.create') ?? false)
-const algorithms = ref<Algorithm[]>([])
+const version = computed(() => Number(route.params.version))
+const detailPath = computed(() => `/cases/${encodeURIComponent(caseId.value)}/versions/${version.value}`)
+const userId = computed(() => currentActor.value?.user_id)
+const canRun = computed(() => currentActor.value?.permissions.includes('run.create'))
+const catalog = ref<Catalog>({ items: [] })
 const catalogLoading = ref(true)
 const selectedId = ref('')
-const selected = computed(() => algorithms.value.find(a => `${a.algorithm_id}:${a.algorithm_version}` === selectedId.value) ?? null)
-const paramKeys = computed(() => selected.value ? Object.keys(selected.value.input_schema.properties.params.properties) : [])
+const keyOf = (item: Algorithm) => `${item.algorithm_id}:${item.algorithm_version}`
+const selected = computed(() => catalog.value.items.find(item => keyOf(item) === selectedId.value))
 const rules = computed(() => selected.value?.input_schema.properties.params.properties ?? {})
-
+const names: Record<string, string> = { low: '低阈值 (low)', high: '高阈值 (high)' }
+const choices: Record<string, string> = {
+  x: '水平方向', y: '垂直方向', both: '两个方向',
+  erode: '腐蚀', dilate: '膨胀', open: '开运算', close: '闭运算',
+  load: '上料', inspect: '检测', sort: '分拣', detect: '识别', locate: '定位', harvest: '采摘',
+}
+const params = ref<Record<string, ParamValue>>({})
 const image = ref<File | null>(null)
+const fileId = ref('')
 const preview = ref('')
-const params = reactive<Record<string, number | string>>({})
 const run = ref<Run | null>(null)
-const loading = ref(false)
-const error = ref('')
 const resultBlob = ref('')
-let timer: number | null = null
+const busy = ref(false)
+const error = ref('')
+const retryId = ref('')
+const statusText = computed(() => {
+  const labels = { queued: '排队中', running: '运行中', succeeded: '已完成', failed: '失败' }
+  return run.value ? labels[run.value.status] : busy.value ? '连接中' : '未开始'
+})
+let timer: number | undefined
 let context = 0
 
-watch([caseId, version], async (_value, _old, onCleanup) => {
+function clearRun() {
   context++
+  window.clearTimeout(timer)
+  busy.value = false
   run.value = null
-  let active = true
-  onCleanup(() => { active = false })
-  stopPoll()
-  loading.value = false
-  algorithms.value = []
-  selectedId.value = ''
   error.value = ''
-  catalogLoading.value = true
-  if (!caseId.value || !version.value) {
-    error.value = '缺少案例或版本，请从案例详情页的「启动实验」进入。'
-    catalogLoading.value = false
-    return
-  }
-  try {
-    const data = await listAlgorithms(caseId.value, version.value)
-    if (!active) return
-    algorithms.value = data.items
-    if (data.items.length) selectedId.value = `${data.items[0].algorithm_id}:${data.items[0].algorithm_version}`
-  } catch (e) {
-    if (active) error.value = e instanceof Error ? e.message : '无法加载算法目录'
-  } finally {
-    if (active) catalogLoading.value = false
-  }
-}, { immediate: true })
-onUnmounted(() => {
-  context++
-  run.value = null
-  stopPoll()
-  if (preview.value) URL.revokeObjectURL(preview.value)
-  if (resultBlob.value) URL.revokeObjectURL(resultBlob.value)
-})
-
-watch(selected, (algo) => {
-  Object.keys(params).forEach(k => delete params[k])
-  if (algo) {
-    for (const [name, rule] of Object.entries(rules.value)) {
-      params[name] = rule.default ?? (rule.type === 'string' ? '' : 0)
-    }
-  }
-  run.value = null
+  retryId.value = ''
   if (resultBlob.value) URL.revokeObjectURL(resultBlob.value)
   resultBlob.value = ''
+}
+
+function setImage(file: File | null) {
+  clearRun()
+  if (preview.value) URL.revokeObjectURL(preview.value)
+  image.value = file
+  fileId.value = ''
+  preview.value = file ? URL.createObjectURL(file) : ''
+}
+
+function choose(id: string) {
+  selectedId.value = id
+  params.value = Object.fromEntries(Object.entries(rules.value).map(([name, rule]) => [
+    name, rule.default ?? (rule.type === 'boolean' ? false : ''),
+  ]))
+}
+
+// 同一历史条目刷新或返回时，只按原账号恢复编号与表单，状态和图片始终重新授权取回。
+const scope = computed(() => `${userId.value}:${caseId.value}:${version.value}`)
+watch(scope, async () => {
+  setImage(null)
+  const active = context
+  catalog.value = { items: [] }
+  selectedId.value = ''
+  catalogLoading.value = true
+  try {
+    if (!caseId.value || !Number.isInteger(version.value) || version.value < 1) {
+      throw new Error('请从案例详情页的「启动实验」进入。')
+    }
+    const data = await listAlgorithms(caseId.value, version.value)
+    if (active !== context) return
+    catalog.value = data
+    catalogLoading.value = false
+    const previous = window.history.state?.experiment
+    if (previous?.scope === scope.value) {
+      choose(previous.algorithm)
+      if (selected.value) params.value = previous.params
+      void poll(previous.runId, context)
+      if (previous.fileId) {
+        const original = await fetchInput(previous.fileId)
+        if (active !== context) return
+        fileId.value = previous.fileId
+        preview.value = URL.createObjectURL(original)
+      }
+    } else if (data.items[0]) {
+      choose(keyOf(data.items[0]))
+    }
+  } catch (e) {
+    if (active === context) error.value = e instanceof Error ? e.message : '无法加载算法目录'
+  } finally {
+    if (active === context) catalogLoading.value = false
+  }
 }, { immediate: true })
 
-function onFile(e: Event) {
-  const input = e.target as HTMLInputElement
-  image.value = input.files?.[0] ?? null
-  if (preview.value) URL.revokeObjectURL(preview.value)
-  preview.value = image.value ? URL.createObjectURL(image.value) : ''
+onUnmounted(() => setImage(null))
+
+function onAlgorithm(event: Event) {
+  clearRun()
+  choose((event.target as HTMLSelectElement).value)
+}
+
+function onFile(event: Event) {
+  setImage((event.target as HTMLInputElement).files?.[0] ?? null)
 }
 
 async function start() {
-  error.value = ''
-  if (!canRun.value) {
-    error.value = '当前账号没有运行实验的权限，请联系教师。'
-    return
-  }
-  if (!image.value || !selected.value) {
-    error.value = '请先选择图片和算法'
-    return
-  }
-  const launchContext = context
-  const launchCaseId = caseId.value
-  const launchVersion = version.value
   const algorithm = selected.value
-  const launchParams = { ...params }
-  loading.value = true
-  run.value = null
-  if (resultBlob.value) URL.revokeObjectURL(resultBlob.value)
-  resultBlob.value = ''
+  if (busy.value || !canRun.value || !algorithm || !(image.value || fileId.value)) return
+  clearRun()
+  const active = context
+  const requested = { ...params.value }
+  busy.value = true
   try {
-    const { file_id } = await registerLocalImage(image.value)
-    if (context !== launchContext) return
-    const res = await submitRun({
-      case_id: launchCaseId, version: launchVersion,
-      algorithm_id: algorithm.algorithm_id,
-      algorithm_version: algorithm.algorithm_version,
-      input_file_id: file_id,
-      params: launchParams,
-    })
-    if (context !== launchContext) return
-    run.value = { run_id: res.run_id, status: 'queued', outputs: [], elapsed_ms: null, error: null }
-    poll(res.run_id)
-  } catch (e) {
-    if (context !== launchContext) return
-    error.value = e instanceof Error ? e.message : '提交失败'
-    loading.value = false
-  }
-}
-
-function poll(runId: string) {
-  stopPoll()
-  timer = window.setInterval(async () => {
-    try {
-      const r = await getRun(runId)
-      if (run.value?.run_id !== runId) return
-      run.value = r
-      if (r.status === 'succeeded' || r.status === 'failed') {
-        stopPoll()
-        loading.value = false
-        if (r.status === 'succeeded' && r.outputs[0]) {
-          const blob = await fetchOutput(runId, r.outputs[0].file_id)
-          if (run.value?.run_id === runId) resultBlob.value = URL.createObjectURL(blob)
-        }
-      }
-    } catch (e) {
-      if (run.value?.run_id !== runId) return
-      stopPoll(); loading.value = false
-      error.value = e instanceof Error ? e.message : '查询状态失败'
+    if (!fileId.value && image.value) {
+      const uploaded = await registerLocalImage(image.value)
+      if (active !== context) return
+      fileId.value = uploaded.file_id
     }
-  }, 500)
-}
-
-function stopPoll() {
-  if (timer !== null) { window.clearInterval(timer); timer = null }
-}
-
-const statusText = computed(() => {
-  const labels: Record<string, string> = {
-    queued: '排队中', running: '运行中', succeeded: '已完成', failed: '失败',
+    const { run_id } = await submitRun({
+      case_id: caseId.value, version: version.value,
+      algorithm_id: algorithm.algorithm_id, algorithm_version: algorithm.algorithm_version,
+      input_file_id: fileId.value, params: requested,
+    })
+    if (active !== context) return
+    run.value = { run_id, status: 'queued', outputs: [], elapsed_ms: null, error: null }
+    const experiment = {
+      scope: scope.value, algorithm: selectedId.value, runId: run_id, fileId: fileId.value, params: requested,
+    }
+    window.history.replaceState({ ...window.history.state, experiment }, '')
+    void poll(run_id, active)
+  } catch (e) {
+    if (active !== context) return
+    error.value = e instanceof Error ? e.message : '提交失败'
+    busy.value = false
   }
-  return run.value ? (labels[run.value.status] ?? run.value.status) : '未开始'
-})
+}
+
+async function poll(runId: string, active: number) {
+  error.value = ''
+  retryId.value = ''
+  busy.value = true
+  try {
+    const latest = await getRun(runId)
+    if (active !== context) return
+    run.value = latest
+    if (latest.status === 'queued' || latest.status === 'running') {
+      timer = window.setTimeout(() => poll(runId, active), 650)
+      return
+    }
+    if (latest.status === 'succeeded' && latest.outputs[0]) {
+      const blob = await fetchOutput(runId, latest.outputs[0].file_id)
+      if (active !== context) return
+      resultBlob.value = URL.createObjectURL(blob)
+    }
+  } catch (e) {
+    if (active !== context) return
+    retryId.value = runId
+    error.value = e instanceof Error ? e.message : '查询状态失败'
+  }
+  busy.value = false
+}
 </script>
 
 <template>
-  <section class="lab">
+  <main class="lab">
+    <RouterLink class="back" :to="detailPath">← 返回案例详情</RouterLink>
     <header>
-      <div>
-        <div class="eyebrow">EXPERIMENT / 03</div>
-        <h1>在线实验</h1>
-        <p>
-          案例 <code>{{ caseId || '—' }}</code> 第 {{ version || '—' }} 版 ·
-          上传图片，选择该版绑定的算法与参数，运行并查看结果（本地样例算子）
-        </p>
-        <RouterLink class="back" :to="detailPath">返回案例详情</RouterLink>
-      </div>
-      <span :class="['status', run?.status ?? 'idle']">{{ statusText }}</span>
+      <h1>在线实验</h1>
+      <span class="case">{{ caseId }} · 第 {{ version }} 版</span>
     </header>
 
-    <div v-if="error" class="notice error">{{ error }}</div>
-    <!-- 阅读版（没有绑定算法）不该出现一个选不了算法的表单。 -->
-    <div v-else-if="!catalogLoading && !algorithms.length" class="notice warn">
-      这个版本没有绑定可运行的算法。
-      <RouterLink :to="detailPath">回案例详情</RouterLink> 阅读材料。
+    <div v-if="error" class="notice error" role="alert">
+      {{ error }}
+      <button v-if="retryId" type="button" @click="poll(retryId, context)">重新查询</button>
     </div>
+    <p v-if="catalogLoading">正在加载算法…</p>
+    <p v-else-if="!error && !catalog.items.length && !catalog.unavailable?.length" class="notice">
+      这个版本没有绑定可运行的算法。<RouterLink :to="detailPath">返回案例详情</RouterLink> 阅读材料。
+    </p>
+    <p v-if="catalog.unavailable?.length" class="notice">
+      暂未部署：{{ catalog.unavailable.map(a => a.name).join('、') }}。
+    </p>
+    <p v-if="catalog.items.length && !canRun" class="notice">当前账号没有运行实验的权限，请联系教师。</p>
 
-    <p v-if="algorithms.length && !canRun" class="notice warn">当前账号没有运行实验的权限，请联系教师。仍可返回案例详情阅读材料。</p>
-    <div v-if="algorithms.length && canRun" class="grid">
-      <div class="panel">
-        <h2>输入</h2>
+    <div v-if="(catalog.items.length && canRun) || run" :class="{ grid: catalog.items.length && canRun }">
+      <form v-if="catalog.items.length && canRun" class="panel" @submit.prevent="start">
+        <h2>输入图片</h2>
         <label class="drop">
-          <input type="file" accept="image/png,image/jpeg" @change="onFile" />
+          <input type="file" accept="image/png,image/jpeg" aria-label="选择图片" :disabled="busy" @change="onFile" />
           <img v-if="preview" :src="preview" alt="输入预览" />
-          <span v-else>点击选择 png / jpg 图片</span>
+          <template v-else>
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor"
+                 stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+            </svg>
+            <strong>选择图片</strong>
+            <small>PNG 或 JPEG · 单边不超过 4096 像素</small>
+          </template>
         </label>
-
-        <h2>算法与参数</h2>
         <label class="field">
           <span>算法</span>
-          <select v-model="selectedId" :disabled="loading">
-            <option v-for="a in algorithms" :key="`${a.algorithm_id}:${a.algorithm_version}`"
-                    :value="`${a.algorithm_id}:${a.algorithm_version}`">
+          <select :value="selectedId" :disabled="busy" @change="onAlgorithm">
+            <option v-if="!selected" :value="selectedId" disabled>上次运行的版本暂不可用</option>
+            <option v-for="a in catalog.items" :key="keyOf(a)" :value="keyOf(a)">
               {{ a.name }} · v{{ a.algorithm_version }}
             </option>
           </select>
         </label>
-        <label v-for="name in paramKeys" :key="name" class="field">
-          <span>{{ name }}</span>
-          <input v-model.number="params[name]" :type="rules[name]?.type === 'string' ? 'text' : 'number'"
-                 :min="rules[name]?.minimum" :max="rules[name]?.maximum" />
-          <small v-if="rules[name]?.minimum !== undefined">
-            {{ rules[name]?.minimum }} ~ {{ rules[name]?.maximum }}
-          </small>
+        <label v-for="(rule, name) in rules" :key="name" :class="['field', { toggle: rule.type === 'boolean' }]">
+          <span>
+            {{ rule.description || names[name] || name }}
+            <small v-if="rule.minimum != null">{{ rule.minimum }} – {{ rule.maximum }}</small>
+          </span>
+          <input v-if="rule.type === 'boolean'" v-model="params[name]" type="checkbox" :disabled="busy" />
+          <select v-else-if="rule.enum" v-model="params[name]" :disabled="busy">
+            <option v-for="value in rule.enum" :key="value" :value="value">{{ choices[value] || value }}</option>
+          </select>
+          <input v-else-if="rule.type === 'string'" v-model="params[name]" type="text"
+                 :minlength="rule.minLength" :maxlength="rule.maxLength" :disabled="busy" required />
+          <input v-else v-model.number="params[name]" type="number" :min="rule.minimum" :max="rule.maximum"
+                 :step="rule.type === 'integer' ? 1 : 'any'" :disabled="busy" required />
         </label>
-        <button :disabled="loading || !image || !selected" @click="start">
-          {{ loading ? '运行中…' : '运行算法' }}
+        <button class="primary" :disabled="busy || !preview || !selected">
+          {{ busy ? (run ? statusText + '…' : '连接中…') : '运行算法' }}
         </button>
-      </div>
+      </form>
 
-      <div class="panel">
-        <h2>结果</h2>
-        <div v-if="resultBlob" class="result">
-          <div><small>原始图像</small><img :src="preview" alt="原图" /></div>
-          <div class="arrow">→</div>
-          <div><small>处理结果</small><img :src="resultBlob" alt="结果" /></div>
+      <section class="panel results">
+        <div class="result-title">
+          <h2>实验结果</h2>
+          <span :class="['status', run?.status]" role="status">{{ statusText }}</span>
         </div>
-        <div v-else class="empty">
-          <strong>{{ loading ? '算法执行中…' : '等待运行' }}</strong>
-          <span>{{ loading ? '排队或执行中，完成后显示产物' : '选择图片并运行后，结果在这里显示' }}</span>
+        <div v-if="resultBlob && run" class="result">
+          <figure v-if="preview"><img :src="preview" alt="原图" /><figcaption>原始图像</figcaption></figure>
+          <figure>
+            <img :src="resultBlob" alt="结果" />
+            <figcaption>{{ run.outputs[0]?.label }}</figcaption>
+          </figure>
         </div>
-        <div v-if="run?.error" class="notice error">{{ run.error.message }}</div>
-        <div v-if="run?.elapsed_ms != null" class="meta">耗时 {{ (run.elapsed_ms / 1000).toFixed(2) }}s · 运行编号 {{ run.run_id }}</div>
-      </div>
+        <div v-else-if="run?.error" class="notice error" role="alert">{{ run.error.message }}</div>
+        <div v-else-if="!retryId" class="empty">
+          <template v-if="run?.status === 'queued'">已加入队列，等待执行。刷新页面可继续查看。</template>
+          <template v-else-if="busy">{{ run ? '正在处理图片…' : '正在连接实验服务…' }}</template>
+          <template v-else>选择图片并运行算法后，结果会显示在这里。</template>
+        </div>
+        <div v-if="run" class="meta">
+          <div>
+            <div v-if="run.elapsed_ms != null">耗时 {{ (run.elapsed_ms / 1000).toFixed(2) }} 秒</div>
+            运行编号 <code>{{ run.run_id }}</code>
+          </div>
+          <a v-if="resultBlob" :href="resultBlob" :download="`${run.run_id}.png`">下载结果</a>
+        </div>
+      </section>
     </div>
-  </section>
+  </main>
 </template>
 
 <style scoped>
-.lab { max-width: 1100px; margin: 0 auto; padding: 28px; color: #1e2a3a; font-family: system-ui, sans-serif; }
-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; }
-.eyebrow { font-size: 11px; letter-spacing: 1.4px; color: #8492a6; }
-h1 { font-size: 26px; margin: 6px 0 4px; }
-header p { color: #8492a6; font-size: 13px; margin: 0; }
-.status { padding: 6px 12px; border-radius: 16px; font-size: 12px; background: #eef2f7; color: #64748b; }
-.status.queued, .status.running { background: #e8effe; color: #2563eb; }
-.status.succeeded { background: #e8f6ee; color: #16a34a; }
-.status.failed { background: #fdeaea; color: #dc2626; }
-.grid { display: grid; grid-template-columns: 360px 1fr; gap: 18px; align-items: start; }
-.panel { background: #fff; border: 1px solid #e4eaf2; border-radius: 14px; padding: 18px; }
-h2 { font-size: 14px; margin: 4px 0 12px; }
-.drop { display: block; border: 1.5px dashed #c3d0e2; border-radius: 10px; min-height: 150px; cursor: pointer; text-align: center; }
-.drop input { display: none; }
-.drop img { width: 100%; height: 150px; object-fit: cover; border-radius: 10px; }
-.drop span { display: block; padding-top: 60px; color: #8492a6; font-size: 13px; }
-.field { display: grid; gap: 4px; margin: 10px 0; font-size: 13px; }
-.field small { color: #8492a6; }
-.field input, .field select { padding: 8px 10px; border: 1px solid #e4eaf2; border-radius: 8px; font-size: 14px; }
-button { width: 100%; margin-top: 8px; padding: 12px; border: 0; border-radius: 9px; background: #2563eb; color: #fff; font-size: 15px; cursor: pointer; }
-button:disabled { background: #a9bce0; cursor: not-allowed; }
-.result { display: grid; grid-template-columns: 1fr 32px 1fr; align-items: center; gap: 8px; }
-.result small { display: block; color: #8492a6; text-align: center; margin-bottom: 4px; }
-.result img { width: 100%; max-height: 260px; object-fit: contain; border: 1px solid #e4eaf2; border-radius: 8px; }
-.arrow { text-align: center; color: #8492a6; font-size: 20px; }
-.empty { display: grid; place-items: center; gap: 8px; min-height: 220px; color: #8492a6; }
-.empty strong { color: #1e2a3a; }
-.notice { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 12px; }
-.notice.error { background: #fdeaea; color: #dc2626; }
-.notice.warn { background: #fff7e6; color: #b45309; }
-.notice a { color: inherit; text-decoration: underline; }
-.back { display: inline-block; margin-top: 6px; font-size: 12px; color: #2563eb; text-decoration: none; }
+.lab { max-width: 1100px; margin: 0 auto; padding: 36px 28px; color: #1e2a3a; }
+a, button { color: #1d57b8; font: inherit; font-weight: 600; cursor: pointer; }
+a { text-underline-offset: 3px; }
+.back { font-size: 14px; text-decoration: none; }
 .back:hover { text-decoration: underline; }
-header code { font-family: Consolas, "Courier New", monospace; color: #1e2a3a; }
-.meta { margin-top: 12px; font-size: 12px; color: #8492a6; }
-@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+header, .result-title, .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+header { margin: 10px 0 20px; }
+h1, h2, figure { margin: 0; }
+h1 { font-size: 27px; }
+h2 { font-size: 17px; }
+.case, .meta, small, figcaption, .empty { color: #586b81; }
+.case { font-size: 14px; overflow-wrap: anywhere; }
+.grid { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 20px; align-items: start; }
+.panel { background: #fff; border: 1px solid #dde4ee; border-radius: 14px; padding: 22px; min-width: 0; }
+.drop { position: relative; display: grid; place-items: center; align-content: center; gap: 6px; margin-top: 14px;
+  border: 1px dashed #91adcf; border-radius: 10px; min-height: 156px; background: #f7faff; color: #1d57b8; font-size: 14px; }
+.drop:focus-within { outline: 2px solid #2563eb; outline-offset: 3px; }
+.drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.drop img { width: 100%; height: 156px; object-fit: contain; border-radius: 9px; }
+img { image-rendering: pixelated; }
+.field { display: grid; gap: 6px; margin: 16px 0; font-size: 14px; }
+.field > span, .result-title, .meta, .toggle { display: flex; justify-content: space-between; align-items: center; }
+.field small { font-size: 13px; }
+.field input, .field select { min-width: 0; padding: 9px; font: inherit; color: inherit; background: white;
+  border: 1px solid #cbd6e4; border-radius: 7px; }
+.toggle input { width: 18px; height: 18px; accent-color: #2563eb; }
+button { border: 0; background: none; }
+.primary { width: 100%; padding: 12px; border-radius: 9px; background: #245ed6; color: #fff; font-size: 15px; }
+.primary:enabled:hover { background: #1c50bc; }
+.primary:disabled { background: #e5ebf4; color: #566c8b; cursor: not-allowed; }
+.status { padding: 5px 12px; border-radius: 16px; font-size: 13px; background: #eef2f7; color: #50617a; }
+.queued, .running { background: #e8effe; color: #2053ac; }
+.succeeded { background: #e8f6ee; color: #156f42; }
+.failed, .notice.error { background: #fff0ef; color: #ae2424; }
+.result { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 22px; }
+figure { flex: 1 1 200px; min-width: 0; }
+figcaption { margin-top: 8px; font-size: 14px; text-align: center; }
+.result img { display: block; width: 100%; height: 280px; object-fit: contain; background: #f5f7fa; border-radius: 8px; }
+.empty { min-height: 270px; padding: 16px; display: grid; place-items: center; text-align: center; font-size: 14px; }
+.notice { padding: 12px 14px; border-radius: 8px; font-size: 14px; margin: 12px 0; background: #fff5df; color: #8a480f; }
+.meta { margin-top: 22px; border-top: 1px solid #e4eaf2; padding-top: 16px; font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
+.meta a { font-size: 14px; }
+@media (max-width: 850px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .lab { padding: 22px 16px; }
+  .panel { padding: 16px; }
+  .empty { min-height: 120px; }
+  .result img { height: 210px; }
+}
 </style>

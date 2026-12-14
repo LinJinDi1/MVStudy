@@ -21,6 +21,7 @@ from mvstudy.domains.experiments import (
     register_local_file,
 )
 from mvstudy.domains.experiments.events import build_run_finished
+from mvstudy.domains.experiments.operator import run_local_edge
 
 
 def actor(user_id: str = "u1", role: str = "student") -> dict[str, str]:
@@ -78,6 +79,19 @@ class SingleRunTest(unittest.TestCase):
 
     def tearDown(self):
         self._tmp.cleanup()
+
+    def test_horizontal_thresholds_include_boundaries_and_skip_outer_columns(self):
+        from io import BytesIO
+        for values, expected in [([0], [0]), ([0, 255], [0, 0]),
+                                 ([0, 0, 50, 150, 50], [0, 128, 255, 0, 0])]:
+            source, output = BytesIO(), BytesIO()
+            row = Image.new("L", (len(values), 1))
+            row.putdata(values)
+            row.save(source, "PNG")
+            result = run_local_edge(source, {"low": 50, "high": 150}, output)
+            with Image.open(output) as image:
+                self.assertEqual(list(image.getdata()), expected)
+            self.assertEqual(result["edge_pixel_count"], sum(v > 0 for v in expected))
 
     def _edge_png(self, name="input.png") -> str:
         """左半黑、右半白的 8x8 小图，边界在 x=3/4。"""
@@ -196,8 +210,9 @@ class SingleRunTest(unittest.TestCase):
             "version": 1, "run_id": "run_x",
         }
         e1 = build_run_finished({**base, "status": "succeeded"})
-        e2 = build_run_finished({**base, "status": "failed"})
+        e2 = build_run_finished({**base, "run_id": "run_y", "status": "failed"})
         self.assertNotEqual(e1["event_id"], e2["event_id"])
+        self.assertEqual(e1["event_id"], build_run_finished({**base, "status": "succeeded"})["event_id"])
         self.assertEqual(e1["type"], "run.finished")
         self.assertEqual((e1["status"], e2["status"]), ("succeeded", "failed"))
         self.assertNotIn("params", e1)

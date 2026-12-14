@@ -1,13 +1,14 @@
-"""算法登记目录（13 号票）。
-
-登记项是 A1 的唯一事实来源：参数 schema、超时、输出 schema 都从这里渲染。
-当前登记的是可再分发的本地样例算子 edge/1，对应 docs/interfaces.md 的 A1 样例。
-正式实验室算子由算法持有人提供命令/依赖/权重后，同一结构追加登记即可。
-"""
+"""算法版本登记。C2 可绑定已登记的版本，A1 和 A2 再核对本次部署的执行条件。"""
 from __future__ import annotations
 
+import math
+import os
 from copy import deepcopy
+from importlib.util import find_spec
+from pathlib import Path
 from typing import Any
+
+from .course_catalog import COURSE_ALGORITHMS
 
 # 每个登记项：id + version 联合唯一。input_schema 用 JSON Schema 描述 params。
 _REGISTRY: dict[tuple[str, str], dict[str, Any]] = {
@@ -43,18 +44,38 @@ _REGISTRY: dict[tuple[str, str], dict[str, Any]] = {
     }
 }
 
-# 案例版本 → 可用算子绑定（14 号票由 2 号维护正式绑定；此处为本地样例的固定绑定）
+# 30 号票：15 项课程算法全部登记，id+version 联合唯一
+for _item in COURSE_ALGORITHMS:
+    _REGISTRY[(_item["algorithm_id"], _item["algorithm_version"])] = _item
+
+# 固定绑定只用于无库的样例宿主；正式绑定由 C2 发布。
 _CASE_ALGORITHMS: dict[tuple[str, int], list[tuple[str, str]]] = {
     ("edge-case", 1): [("edge", "1")],
 }
 
 
+def available(spec: dict) -> bool:
+    if spec["entry"] == "local_edge":
+        return True
+    if find_spec("cv2") is None or find_spec("numpy") is None:
+        return False
+    weight = spec.get("weights")
+    if weight:
+        path = Path(os.environ.get(weight, ""))
+        try:
+            return (path.is_file() and path.stat().st_size > 0
+                    and find_spec("ultralytics") is not None and find_spec("torch") is not None)
+        except OSError:
+            return False
+    return True
+
+
 def list_algorithms(case_id: str | None = None, version: int | None = None) -> list[dict[str, Any]]:
-    """A1：返回可调用的登记算法。指定案例版本时只返回其绑定；版本不可见返回 []（由路由转 404）。"""
+    """无库演示仅执行 edge；正式 A1 由 jobs.catalog 读取实际部署与案例绑定。"""
     if case_id is not None or version is not None:
         keys = _CASE_ALGORITHMS.get((case_id, version), [])
         return [deepcopy(_REGISTRY[k]) for k in keys]
-    return [deepcopy(v) for v in _REGISTRY.values()]
+    return [deepcopy(v) for v in _REGISTRY.values() if v["entry"] == "local_edge"]
 
 
 def case_version_visible(case_id: str, version: int) -> bool:
@@ -90,10 +111,19 @@ def validate_params(spec: dict[str, Any], params: dict[str, Any]) -> tuple[dict[
                 if isinstance(value, bool) or not isinstance(value, int):
                     return {}, f"{name} 必须是整数。"
             elif expected == "number":
-                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                if type(value) not in (int, float) or (isinstance(value, float) and not math.isfinite(value)):
                     return {}, f"{name} 必须是数字。"
-            elif expected == "string" and not isinstance(value, str):
-                return {}, f"{name} 必须是文本。"
+            elif expected == "string":
+                if not isinstance(value, str) or "\x00" in value or not value.strip():
+                    return {}, f"{name} 必须是文本。"
+                if "enum" in rule and value not in rule["enum"]:
+                    return {}, f"{name} 必须是以下之一：{', '.join(rule['enum'])}。"
+                if "minLength" in rule and len(value) < rule["minLength"]:
+                    return {}, f"{name} 至少 {rule['minLength']} 个字符。"
+                if "maxLength" in rule and len(value) > rule["maxLength"]:
+                    return {}, f"{name} 至多 {rule['maxLength']} 个字符。"
+            elif expected == "boolean" and not isinstance(value, bool):
+                return {}, f"{name} 必须是布尔值。"
             if "minimum" in rule and value < rule["minimum"]:
                 return {}, f"{name} 不能小于 {rule['minimum']}。"
             if "maximum" in rule and value > rule["maximum"]:
@@ -107,4 +137,8 @@ def validate_params(spec: dict[str, Any], params: dict[str, Any]) -> tuple[dict[
     # 参数间限制由 3 号负责（A1 契约）；双阈值必须 low < high。
     if spec["algorithm_id"] == "edge" and merged.get("low", 0) >= merged.get("high", 0):
         return {}, "低阈值必须小于高阈值。"
+    # 30 号票：奇数核约束（高斯/形态学结构元素）
+    for key in ("filter_size", "kernel_size"):
+        if key in merged and merged[key] % 2 != 1:
+            return {}, f"{key} 必须为奇数。"
     return merged, ""

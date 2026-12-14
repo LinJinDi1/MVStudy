@@ -12,21 +12,22 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+import mvstudy.db
+import mvstudy.domains.analytics.models
+import mvstudy.domains.cases.models
+import mvstudy.domains.experiments.models
+import mvstudy.domains.platform.models
+import mvstudy.domains.review.records
+import mvstudy.domains.submissions.models
+import mvstudy.domains.teaching.models
 from mvstudy.config import load_config
-from mvstudy.db import Base
-from mvstudy.domains.cases import models as cases_models  # noqa: F401  注册案例目录
-from mvstudy.domains.experiments import models as experiment_models  # noqa: F401
-from mvstudy.domains.platform import models as platform_models  # noqa: F401  注册表结构
-from mvstudy.domains.review import records as review_records  # noqa: F401  注册评审记录
-
-from mvstudy.domains.submissions import models as submission_models  # noqa: F401
 
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-target_metadata = Base.metadata
+target_metadata = mvstudy.db.Base.metadata
 
 
 def resolved_url() -> str:

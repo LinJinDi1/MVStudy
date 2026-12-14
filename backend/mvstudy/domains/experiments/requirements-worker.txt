@@ -1,0 +1,4 @@
+# 在独立 worker 环境安装；Web 不加载 OpenCV、模型和权重。
+-r ../../../requirements.txt
+numpy>=1.24,<3
+opencv-python-headless>=4.9,<5

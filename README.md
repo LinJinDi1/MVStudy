@@ -2,6 +2,8 @@
 
 **领票从[开工索引](docs/development.md)开始，写代码先在下表找归属。** 正式平台共用一套 Flask 后端和一套 Vue 前端。一个业务域在两端使用同一个英文目录名；学生、教师和独立助教入口共用领域能力。
 
+运行在线实验时，除 Web 服务外还需启动[独立实验 worker](backend/mvstudy/domains/experiments/COURSE_ALGORITHMS.md)。同一数据库只启动一个调度器。
+
 ## 文件放在哪里
 
 | 目录 | 放什么 |

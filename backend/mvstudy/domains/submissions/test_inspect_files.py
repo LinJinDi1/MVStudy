@@ -56,7 +56,10 @@ def test_preview_distinguishes_archive_members_and_reselection(client):
 
 @pytest.mark.parametrize("path", ["../main.py", "/main.py", "C:/main.py", "src\\main.py", "src/./main.py"])
 def test_unsafe_paths_fail(client, path):
-    assert preview(client, "work.zip", archive((path, b"pass"))).status_code == 400
+    # Windows 的 ZipInfo 构造器会提前把反斜线改成正斜线，保留测试指定的原始成员名。
+    entry = ZipInfo(path)
+    entry.filename = path
+    assert preview(client, "work.zip", archive((entry, b"pass"))).status_code == 400
 
 
 def test_links_duplicates_and_corrupt_archive_fail(client):

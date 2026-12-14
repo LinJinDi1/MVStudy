@@ -11,14 +11,15 @@ Pillow 是**执行期**依赖，不是导入期依赖：登记目录、参数校
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import Any, BinaryIO
 
 
-def run_local_edge(input_path: str, params: dict[str, Any], output_path: str) -> dict[str, Any]:
+def run_local_edge(input_path: str | BinaryIO, params: dict[str, Any],
+                   output_path: str | BinaryIO) -> dict[str, Any]:
     """读图 → 按 low/high 做水平梯度双阈值 → 写边缘图。返回产物附加信息。"""
-    from PIL import Image  # 延迟导入：见模块说明
+    from PIL import Image, ImageChops
 
-    if not os.path.exists(input_path):
+    if isinstance(input_path, (str, os.PathLike)) and not os.path.exists(input_path):
         raise FileNotFoundError("输入文件不存在。")
     try:
         with Image.open(input_path) as src:
@@ -29,23 +30,14 @@ def run_local_edge(input_path: str, params: dict[str, Any], output_path: str) ->
     width, height = img.size
     low, high = params["low"], params["high"]
     out = Image.new("L", (width, height), 0)
-    edge_count = 0
-    for y in range(height):
-        for x in range(1, width - 1):
-            left = img.getpixel((x - 1, y))
-            right = img.getpixel((x + 1, y))
-            gradient = abs(int(right) - int(left))
-            if gradient >= high:
-                value = 255
-            elif gradient >= low:
-                value = 128
-            else:
-                value = 0
-            if value:
-                out.putpixel((x, y), value)
-                edge_count += 1
-    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
-    out.save(output_path)
+    if width > 2:
+        gradient = ImageChops.difference(img.crop((0, 0, width - 2, height)),
+                                         img.crop((2, 0, width, height)))
+        out.paste(gradient.point(lambda g: 255 if g >= high else 128 if g >= low else 0), (1, 0))
+    edge_count = width * height - out.histogram()[0]
+    if isinstance(output_path, (str, os.PathLike)):
+        os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+    out.save(output_path, format="PNG")
     return {"edge_pixel_count": edge_count, "low": low, "high": high}
 
 

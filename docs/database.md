@@ -41,9 +41,9 @@
 | cases · 2 / 2、3、4、5、6 | case_id PK；current_version int 最新已发布版 | (case_id,current_version) 指向 case_versions；发布时同事务更新，可延迟检查 |
 | case_versions · 2 / 上述模块 | case_id →cases；version int；title text 标题；category text 分类；level text 难度；description text 简介；published_at 时间=now | 联合 PK(case_id,version)，version 从 1 递增；已发布内容保留 |
 | materials · 2 / 2、4、5、7 | material_id PK；case_id text；version int；kind text；file_id →files；title text；visibility text 可见范围 | (case_id,version) → case_versions；kind=lecture/code/dataset/exercise/answer/reference/image/annotation/curve；visibility=course/staff。答案、参考实现默认按 staff 创建 |
-| algorithms · 3 / 2、3、6 | algorithm_id text 算法键；algorithm_version text 封装版；name text；input_schema 对象 输入格式及参数类型/范围/默认值；output_schema 对象 产物定义；timeout_s int 运行上限秒 | 联合 PK(algorithm_id,algorithm_version)；执行入口由 3 号在服务端登记，与版本绑定 |
+| algorithms · 3 / 2、3、6 | algorithm_id text 算法键；algorithm_version text 封装版；name text；input_schema 对象 输入格式及参数类型/范围/默认值；output_schema 对象 产物定义；timeout_s int 运行上限秒；deployed bool 部署状态 | 联合 PK(algorithm_id,algorithm_version)；执行入口与版本绑定。课程版本由 worker 启动时报告依赖与权重就绪情况，独立于 C2 绑定 |
 | case_algorithms · 2 / 3、6 | case_id text；version int；algorithm_id text；algorithm_version text | 四列联合 PK；前两列 → case_versions，后两列 → algorithms；每次运行使用已发布的绑定 |
-| runs · 3 / 3、6、8 | run_id PK；owner_id →users；class_id →classes? 课堂上下文；case_id text；version int；algorithm_id text；algorithm_version text；input_file_id →files；params 对象 实际使用的参数；status text=queued；created_at 时间=now；started_at 时间?；ended_at 时间?；error_code text?；error_message text? | 四个版本/标识列按上表绑定；queued → running → succeeded/failed；启动失败可 queued → failed；耗时由起止时间计算 |
+| runs · 3 / 3、6、8 | run_id PK；owner_id →users；class_id →classes? 课堂上下文；case_id text；version int；algorithm_id text；algorithm_version text；input_file_id →files；params 对象 实际使用的参数；timeout_s int 入队时固定的秒数；status text=queued；created_at 时间=now；started_at 时间?；ended_at 时间?；error_code text?；error_message text?；event_delivered bool=false | 四个版本/标识列联合引用上表绑定；queued → running → succeeded/failed；耗时由起止时间计算。未送达的终态由 worker 按原编号补发 |
 | run_outputs · 3 / 3、6 | run_id →runs；file_id →files；label text 产物名 | 联合 PK(run_id,file_id)；成功时与终态一并写入 |
 
 ## 教学任务、提交、成绩
@@ -62,6 +62,6 @@
 |---|---|---|
 | chunks · 5 / 5 | chunk_id PK；material_id →materials；locator text 章节/函数/单元格定位；content text 片段；embedding 向量；model_version text 嵌入模型及版本 | 向量维度由选定模型决定，同版本索引维度一致；访问范围和案例版本从材料继承 |
 | reviews · 7 / 7，经 7 号接口供 4、6 调用 | review_id PK；creator_id →users；mode text paste/submission；submission_id →submissions?；file_id →files?；language text；rule_version text；status text=completed；findings 数组；created_at 时间=now | paste 两个来源键均空；submission 两者必填且联合引用 submission_files。findings 子字段见接口 R1；summary、dimensions 与两个布尔标记由响应组装。原始代码只在源文件保存，粘贴文本仅在内存处理 |
-| learning_events · 8 接收、各业务源产生 / 8 | event_id PK 生产方生成、重试复用；type text 事件名；occurred_at 时间；user_id →users；class_id →classes?；case_id text?；version int?；assignment_id →assignments?；run_id →runs?；submission_id →submissions?；status text；topic text? 知识点标签 | case_id/version 同空或联合引用 case_versions；类型和唯一生产方见 E1。指标从业务记录或事件择一计数。原问题、提示词、代码和图片均在学情日志字段之外 |
+| learning_events · 8 接收、各业务源产生 / 8 | event_id PK 生产方生成、重试复用；type text 事件名；occurred_at 时间；user_id →users；class_id →classes?；case_id text?；version int?；assignment_id →assignments?；run_id →runs?；submission_id →submissions?；status text；topic text?；source text?；tool text? | case_id/version 同空或联合引用 case_versions；每个 run_id 仅一条 run.finished，不限制 tool.finished 引用该运行。类型和唯一生产方见 E1。原问题、提示词、代码和图片均在学情日志字段之外 |
 
 **派生值：** 首页计数、最新提交、问答引用、差异详情和周报可按需计算。问答使用 2 号的材料位置；静态差异复用两份输入；周报返回统计区间及生成时间。所选周报数据来自同一次统计快照。

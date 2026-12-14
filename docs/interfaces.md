@@ -33,10 +33,12 @@
 | C1 GET /cases；GET /cases/{case_id}/versions/{version} | 学生/教师/授权管理员；列表筛 q/category/level；详情指定版 | 列表 items 含 case_id/version/title/category/level；详情另含 description、materials:[{material_id:"m1",kind:"lecture",file_id:"f1",title:"原理"}]、algorithms:[{algorithm_id:"edge",algorithm_version:"1"}] | 404 not_found |
 | C2 POST /cases；POST /cases/{case_id}/versions | 案例维护权限；title/category/level/description、materials:[{kind,file_id,title,visibility}]、algorithms:[{algorithm_id,algorithm_version}]；2 写，3/4/5 引用 | 201 {case_id:"edge-case",version:1}；修订产生下一版本 | 400 unknown_algorithm / invalid_material |
 | A1 GET /algorithms | 3 提供给 2/6 和实验页；已授权用户，可按 case_id/version 筛 | {items:[{algorithm_id:"edge",algorithm_version:"1",name:"边缘检测",input_schema:{…},output_schema:{…},timeout_s:30}]} | 404 not_found（指定案例版本不可见） |
-| A2 POST /runs | 实验页、6；有运行权限。{case_id:"edge-case",version:1,algorithm_id:"edge",algorithm_version:"1",input_file_id:"img1",params:{low:50,high:150}}，课堂情境可附 class_id | 202 {run_id:"r1",status:"queued"} | 400 invalid_params；404 not_found（文件或绑定）；413 payload_too_large |
+| A2 POST /runs | 实验页、6；有 case.read 和 run.create。{case_id:"edge-case",version:1,algorithm_id:"edge",algorithm_version:"1",input_file_id:"img1",params:{low:50,high:150}}，课堂情境可附本人所属的 class_id | 202 {run_id:"r1",status:"queued"} | 400 invalid_params；404 not_found（文件、班级或绑定）；413 payload_too_large；503 service_unavailable（未部署） |
 | A3 GET /runs/{run_id}；GET /runs | 实验页、6；按当前账号取单条或个人记录，列表可筛案例版本 | {run_id:"r1",status:"succeeded",outputs:[{file_id:"out1",label:"边缘图"}],elapsed_ms:320,error:null}；列表 items 同型 | 404 not_found；超时查询仍为 200，status:"failed",outputs:[],error:{code:"timeout",message:"运行超时"} |
 
-A3 在 queued/running 时 outputs=[]、elapsed_ms=null、error=null；成功后经 F1 取产物。input_schema 采用 JSON Schema 描述输入文件类型及 params；3 号负责参数间限制和版本校验。这里的 Canny 参数和 30 秒是联调样例；各算法以实际登记值为准。
+A1 和 A3 需要 `case.read`。案例筛选必须同时传 `case_id`、`version`。C2 可以绑定已登记、尚未部署的版本；A1 的 `items` 只给可运行版本，筛选案例时另以可选的 `unavailable:[{algorithm_id,algorithm_version,name}]` 标明未部署项。没有绑定的阅读版返回空清单。
+
+A3 在 queued/running 时 outputs=[]、elapsed_ms=null、error=null；成功后经 F1 取产物。实验页的 `GET /runs/{run_id}/outputs/{file_id}` 还会检查文件确属该运行。input_schema 采用 JSON Schema 描述输入文件及 params；3 号负责参数间限制和版本校验。这里的 edge/1 是水平梯度双阈值样例；各算法以实际登记值为准。
 
 **算法目录样例（A1.items 中的一项）：** 3 号交这份定义后，实验页据此画出两个输入框，6 号据此校验工具参数。下例的 `input_schema.properties.params` 与 A2 的 `params` 对应，服务端还校验图片实际内容及 low < high。
 
