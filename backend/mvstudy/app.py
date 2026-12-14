@@ -13,6 +13,7 @@ from flask_cors import CORS
 
 from .config import MULTIPART_OVERHEAD_BYTES, load_config
 from .db import build_engine, build_session_factory
+from .domains.assistant import RUN_TOOLS, create_assistant_blueprint, health_api, run_catalog
 from .domains.cases.routes import cases_api
 from .domains.experiments import experiments_api
 from .domains.platform import load_current_actor
@@ -60,6 +61,8 @@ def create_app(config: dict | None = None) -> Flask:
     @app.before_request
     def inject_current_actor() -> None:
         g.current_actor = None
+        if request.endpoint == "health.live":
+            return
         header = request.headers.get("Authorization", "")
         if not header.startswith(BEARER_PREFIX):
             return
@@ -78,6 +81,8 @@ def create_app(config: dict | None = None) -> Flask:
     app.register_blueprint(submissions_api)
     app.register_blueprint(teaching_api)
     app.register_blueprint(experiments_api)
+    app.register_blueprint(health_api)
+    app.register_blueprint(create_assistant_blueprint(lambda: g.current_actor, RUN_TOOLS, run_catalog=run_catalog))
     return app
 
 

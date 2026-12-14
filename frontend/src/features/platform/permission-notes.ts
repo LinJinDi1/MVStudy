@@ -20,6 +20,7 @@ export const PERMISSION_NOTES: PermissionNote[] = [
   { code: "analytics.read", label: "读取学情", scope: "班级学情与周报" },
   { code: "admin.users", label: "管理用户", scope: "用户列表、新建、启停" },
   { code: "admin.roles", label: "管理角色", scope: "角色与权限配置" },
+  { code: "admin.health", label: "查看服务状态", scope: "管理员查看数据库和实验调度器的健康详情" },
 ];
 
 export const PERMISSION_CODES = PERMISSION_NOTES.map((item) => item.code);

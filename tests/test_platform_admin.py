@@ -34,6 +34,7 @@ ADMIN = {"login": "a01", "password": "Admin@123"}
 ADMIN_PERMISSIONS = [
     "admin.users",
     "admin.roles",
+    "admin.health",
     "case.read",
     "case.write",
     "run.create",

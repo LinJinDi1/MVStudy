@@ -25,6 +25,7 @@ ROLES = (
         [
             "admin.users",
             "admin.roles",
+            "admin.health",
             "case.read",
             "case.write",
             "run.create",

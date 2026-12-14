@@ -63,5 +63,6 @@
 | chunks · 5 / 5 | chunk_id PK；material_id →materials；locator text 章节/函数/单元格定位；content text 片段；embedding 向量；model_version text 嵌入模型及版本 | 向量维度由选定模型决定，同版本索引维度一致；访问范围和案例版本从材料继承 |
 | reviews · 7 / 7，经 7 号接口供 4、6 调用 | review_id PK；creator_id →users；mode text paste/submission；submission_id →submissions?；file_id →files?；language text；rule_version text；status text=completed；findings 数组；created_at 时间=now | paste 两个来源键均空；submission 两者必填且联合引用 submission_files。findings 子字段见接口 R1；summary、dimensions 与两个布尔标记由响应组装。原始代码只在源文件保存，粘贴文本仅在内存处理 |
 | learning_events · 8 接收、各业务源产生 / 8 | event_id PK 生产方生成、重试复用；type text 事件名；occurred_at 时间；user_id →users；class_id →classes?；case_id text?；version int?；assignment_id →assignments?；run_id →runs?；submission_id →submissions?；status text；topic text?；source text?；tool text? | case_id/version 同空或联合引用 case_versions；每个 run_id 仅一条 run.finished，不限制 tool.finished 引用该运行。类型和唯一生产方见 E1。原问题、提示词、代码和图片均在学情日志字段之外 |
+| pending_tool_events · 6 / 6 | event_id PK；payload 对象，固定的 tool.finished 事件 | G1 入队与待发事件同事务提交；E1 确认后同事务删除待发项。失败只重放事件，不重放工具 |
 
 **派生值：** 首页计数、最新提交、问答引用、差异详情和周报可按需计算。问答使用 2 号的材料位置；静态差异复用两份输入；周报返回统计区间及生成时间。所选周报数据来自同一次统计快照。

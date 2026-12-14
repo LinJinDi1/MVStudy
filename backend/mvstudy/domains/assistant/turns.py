@@ -4,9 +4,10 @@ import asyncio
 import json
 import logging
 import re
+from time import monotonic
 
-from agents import Agent, FunctionTool, ModelSettings, RunConfig, Runner
-from flask import Blueprint, jsonify, request
+from agents import Agent, FunctionTool, ModelSettings, RunConfig, Runner, Tool
+from flask import Blueprint, g, jsonify, request
 from agents.exceptions import AgentsException, ModelBehaviorError
 
 
@@ -89,7 +90,7 @@ def validate(params):
             raise AssistantError("invalid_params", f"字段 {key} 格式无效。")
 
 
-def create_assistant_blueprint(actor_provider, tools, model=None, *, timeout_s=30):
+def create_assistant_blueprint(actor_provider, tools, model=None, *, timeout_s=30, run_catalog=None):
     api = Blueprint("assistant", __name__, url_prefix="/api")
 
     @api.errorhandler(AssistantError)
@@ -134,8 +135,11 @@ def create_assistant_blueprint(actor_provider, tools, model=None, *, timeout_s=3
                     params["question"] = body["message"]
                 missing = [key for key in fields if key not in params]
                 if missing:
-                    return {"intent": intent, "state": "needs_input", "missing": missing,
-                            "message": "请选择图片" if "input_file_id" in missing else "请补充：" + "、".join(missing)}
+                    message = "请选择图片" if "input_file_id" in missing else "请补充：" + "、".join(missing)
+                    if (intent == "run" and run_catalog and {"case_id", "version", "input_file_id"} <= params.keys()
+                            and ("algorithm_id" in missing or "algorithm_version" in missing)):
+                        message = await run_catalog(actor, params)
+                    return {"intent": intent, "state": "needs_input", "missing": missing, "message": message}
                 if name not in tools:
                     raise AssistantError("service_unavailable", "工具尚未接入。", 503)
                 result = await call_provider(name, params)
@@ -145,7 +149,7 @@ def create_assistant_blueprint(actor_provider, tools, model=None, *, timeout_s=3
                 return await dispatch(body["intent"])
             if model is None:
                 raise AssistantError("service_unavailable", "模型尚未配置。", 503)
-            sdk_tools = []
+            sdk_tools: list[Tool] = []
             selections = []
             for intent, (name, fields) in TOOLS.items():
                 async def invoke(_context, arguments, _intent=intent):
@@ -174,6 +178,7 @@ def create_assistant_blueprint(actor_provider, tools, model=None, *, timeout_s=3
                 raise AssistantError("unsupported_intent", "请选择问答、运行、进度、评审或班级统计。")
             return await dispatch(selections[0][0])
 
+        g.assistant_deadline = monotonic() + timeout_s
         try:
             return jsonify(asyncio.run(asyncio.wait_for(run(), timeout=timeout_s)))
         except AssistantError:

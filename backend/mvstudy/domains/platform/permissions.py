@@ -18,6 +18,7 @@ PERMISSIONS: dict[str, str] = {
     "analytics.read": "读取班级学情与周报",
     "admin.users": "管理用户：列表、新建、启停",
     "admin.roles": "管理角色与权限",
+    "admin.health": "查看服务健康详情",
 }
 
 
