@@ -11,6 +11,7 @@ from pyflakes.messages import UndefinedName
 from .c_java_syntax import syntax_findings
 
 RULE_VERSION = "1.0"
+_MAX_SYNTAX_DIAGNOSTICS = 20
 _SYNTAX_FILENAMES = {"c": "submission.c", "java": "Submission.java"}
 
 
@@ -28,6 +29,20 @@ def _finding(
             "suggestion": suggestion, "confidence": 0.65}
 
 
+def _syntax_hint(message: str) -> tuple[str, str]:
+    if message == "expected ':'":
+        return ("这一行末尾需要一个英文冒号，表示接下来是它所控制的代码。",
+                "例如把 if ready 改为 if ready:，下一行的代码要缩进。")
+    if message.startswith("expected an indented block"):
+        return ("冒号后的代码需要缩进，让 Python 知道哪些行属于这个代码块。",
+                "找到冒号后第一行要执行的代码，通常比冒号所在行多缩进 4 个空格。")
+    if message.startswith("unterminated string literal"):
+        return ("这段文字缺少配对的结束引号。",
+                "检查文字两端的引号是否一致。例如 print('hello') 中的 hello 两边都有单引号。")
+    return ("Python 无法读懂这里的写法。原始提示为 " + message,
+            "先检查这一行和上一行的标点、缩进和拼写，修正后再评审。")
+
+
 def _check_python(source: str) -> list[dict[str, Any]]:
     try:
         tree = ast.parse(source, filename="submission.py")
@@ -42,10 +57,9 @@ def _check_python(source: str) -> list[dict[str, Any]]:
             detail = "这里的右括号找不到同类型且位置正确的左括号。"
             suggestion = "按从内到外的顺序核对 ()、[] 或 {} 是否正确闭合。"
         else:
-            return [_finding(
-                error.lineno or 1, "warning", "Python 语法错误", message,
-                "python/syntax-error", "先修正语法，再检查是否有未定义的名称。",
-            )]
+            detail, suggestion = _syntax_hint(message)
+            return [_finding(error.lineno or 1, "warning", "Python 语法错误", detail,
+                             "python/syntax-error", suggestion)]
         return [_finding(error.lineno or 1, "warning", title, detail, "python/bracket-mismatch", suggestion)]
     except ValueError:
         return [_finding(
@@ -78,14 +92,21 @@ def review_source(source: str, language: str) -> list[dict[str, Any]]:
     """Analyze source text without importing or executing the submitted code."""
     filename = _SYNTAX_FILENAMES.get(language, "submission.py" if language == "python" else "submission")
     if language == "python":
+        # Match Python's handling of a UTF-8 signature on a source file.
+        source = source.removeprefix("\ufeff")
         findings = _check_python(source)
     elif language in _SYNTAX_FILENAMES:
-        findings = [
-            _finding(issue.line, "warning", issue.title, issue.description,
-                     f"{language}/{issue.rule}", issue.suggestion,
-                     filename=filename, line_end=issue.line_end)
-            for issue in syntax_findings(source, language)
-        ]
+        findings = []
+        for issue in syntax_findings(source, language):
+            if len(findings) == _MAX_SYNTAX_DIAGNOSTICS:
+                # Store the actual cutoff with the report so a lookup needs no source text.
+                findings[0]["_syntax_limit"] = len(findings)
+                break
+            findings.append(_finding(
+                issue.line, "warning", issue.title, issue.description,
+                f"{language}/{issue.rule}", issue.suggestion,
+                filename=filename, line_end=issue.line_end,
+            ))
     else:
         findings = []
 
@@ -97,3 +118,26 @@ def review_source(source: str, language: str) -> list[dict[str, Any]]:
                 category="style", filename=filename,
             ))
     return findings
+
+
+def review_payload(review_id, submission_id, language, rule_version, findings, created_at):
+    summary = f"静态检查完成，发现 {len(findings)} 项可供参考的建议。"
+    if findings and "_syntax_limit" in findings[0]:
+        # Keep storage metadata out of the API and leave the saved findings intact.
+        first = findings[0].copy()
+        limit = first.pop("_syntax_limit")
+        findings = [first, *findings[1:]]
+        summary = f"仅显示前 {limit} 条语法建议，行长提示另计。请先修改第一处，再重新评审。"
+    return {
+        "review_id": review_id,
+        "submission_id": submission_id,
+        "status": "completed",
+        "language": language,
+        "rule_version": rule_version,
+        "dimensions": ["static_correctness_hints", "style"],
+        "findings": findings,
+        "summary": summary,
+        "is_ai_assisted": False,
+        "execution_performed": False,
+        "created_at": created_at.isoformat(),
+    }

@@ -97,3 +97,49 @@ class StaticReviewContractTest(unittest.TestCase):
                 self.assertEqual(response.status_code, 201)
                 self.assertEqual(response.json["findings"], [])
                 self.assertIs(response.json["execution_performed"], False)
+
+    def test_multiline_syntax_range_survives_line_endings_and_lookup(self):
+        for language, header in (("c", "int main(void) {"), ("java", "class Test {")):
+            for newline in ("\n", "\r\n", "\r"):
+                with self.subTest(language=language, newline=newline):
+                    source = newline.join((header, "  int a = 1;", "  @@@", "  ???", "  int b = 2;", "}"))
+                    review = self.client.post("/api/reviews", json={"language": language, "source": source}).json
+                    self.assertEqual(
+                        [(f["rule"], f["line_start"], f["line_end"]) for f in review["findings"]],
+                        [(f"{language}/syntax-error", 3, 4)],
+                    )
+                    self.assertEqual(self.client.get("/api/reviews/" + review["review_id"]).json, review)
+
+    def test_syntax_limit_is_reported_only_when_more_findings_exist(self):
+        for language, header in (("c", "int main(void) {"), ("java", "class Test {")):
+            for count in (19, 20, 21, 35):
+                with self.subTest(language=language, count=count):
+                    declarations = [f"int x{i} = 1" for i in range(count)]
+                    source = "\n".join([header, *declarations, "}", "//" + "x" * 121])
+                    review = self.client.post("/api/reviews", json={"language": language, "source": source}).json
+                    findings = review["findings"]
+                    self.assertEqual([f["line_start"] for f in findings[:-1]], list(range(2, min(count, 20) + 2)))
+                    self.assertEqual(findings[-1]["rule"], "style/line-length")
+                    self.assertEqual(findings[-1]["line_start"], count + 3)
+                    self.assertEqual("前 20 条语法建议" in review["summary"], count > 20)
+                    self.assertEqual(self.client.get("/api/reviews/" + review["review_id"]).json, review)
+
+    def test_python_explains_common_syntax_errors_before_name_checks(self):
+        for source, line, reason, hint in (
+            ("if ready\n    pass", 1, "冒号", "if ready:"),
+            ("if ready:\npass", 2, "缩进", "4 个空格"),
+            ("print('hello)", 1, "引号", "print('hello')"),
+        ):
+            with self.subTest(source=source):
+                review = self.client.post("/api/reviews", json={"source": source}).json
+                finding, = review["findings"]
+                self.assertEqual((finding["rule"], finding["line_start"]), ("python/syntax-error", line))
+                self.assertIn(reason, finding["description"])
+                self.assertIn(hint, finding["suggestion"])
+
+    def test_python_ignores_only_a_leading_utf8_signature(self):
+        source = "\ufeff#" + "x" * 119 + "\nprint(missing)"
+        finding, = self.client.post("/api/reviews", json={"source": source}).json["findings"]
+        self.assertEqual((finding["rule"], finding["line_start"]), ("python/undefined-name", 2))
+        invalid = self.client.post("/api/reviews", json={"source": "x = \ufeff1"}).json
+        self.assertEqual(invalid["findings"][0]["rule"], "python/syntax-error")

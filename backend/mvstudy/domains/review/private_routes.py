@@ -1,16 +1,15 @@
 """Authenticated R1/R2 endpoints. The demo has its own in-memory routes."""
 from __future__ import annotations
 
-import uuid
-from datetime import timezone
+import re
 
 from flask import Blueprint, current_app, g, jsonify, request
-from sqlalchemy import select
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from .records import ReviewRecord
-from .review_service import review_source, rule_version_for
-from .routes import _error, _review_payload, _validate_paste
+from mvstudy.domains.submissions import SubmissionError
+
+from .saved_reviews import InvalidReviewSource, ReviewNotFound, get_review, review_paste, review_submission
+from .routes import _error, _validate_paste
 
 private_review_api = Blueprint("private_review", __name__, url_prefix="/api")
 MAX_REVIEW_BYTES = 512 * 1024
@@ -36,12 +35,21 @@ def _read_json():
         return None
 
 
-def _response(record: ReviewRecord):
-    return {
-        **_review_payload(record.review_id, None, record.language, record.rule_version,
-                          record.findings, record.created_at.astimezone(timezone.utc)),
-        "file_id": None,
-    }
+@private_review_api.errorhandler(ReviewNotFound)
+def _not_found(_exc):
+    return _error("not_found", "评审记录不存在。", 404)
+
+
+@private_review_api.errorhandler(SubmissionError)
+def _submission_error(exc):
+    if exc.status == 404:
+        return _not_found(exc)
+    return _error(exc.code, str(exc), exc.status)
+
+
+@private_review_api.errorhandler(InvalidReviewSource)
+def _invalid_source(exc):
+    return _error("invalid_source", str(exc), 400)
 
 
 @private_review_api.post("/reviews")
@@ -50,28 +58,25 @@ def create_private_review():
     if actor is None:
         return _error("unauthenticated", "请先登录。", 401)
     body = _read_json()
-    parsed, error = _validate_paste(body)
-    if error:
-        return error
-    if "submission_id" in body or "file_id" in body:
-        return _error("invalid_source", "此入口只接受粘贴代码。", 400)
+    if not isinstance(body, dict):
+        return _error("invalid_json", "请求内容必须是 JSON 对象。", 400)
 
-    source, language = parsed
-    record = ReviewRecord(
-        review_id=str(uuid.uuid4()),
-        creator_id=actor["user_id"],
-        mode="paste",
-        language=language,
-        rule_version=rule_version_for(language),
-        status="completed",
-        findings=review_source(source, language),
-    )
-    with current_app.extensions["session_factory"]() as session:
-        session.add(record)
-        session.flush()
-        payload = _response(record)
-        session.commit()
-    return jsonify(payload), 201
+    with current_app.extensions["session_factory"].begin() as session:
+        if set(body) == {"submission_id", "file_id"}:
+            if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in body.values()):
+                return _error("invalid_source", "请提供有效的提交编号和文件编号。", 400)
+            payload = review_submission(session, actor, body["submission_id"], body["file_id"])
+        elif body.keys() <= {"source", "language"}:
+            parsed, error = _validate_paste(body)
+            if error:
+                return error
+            source, language = parsed
+            if re.fullmatch(r"[a-zA-Z][a-zA-Z0-9+.-]*://\S+", source.strip()):
+                return _error("invalid_source", "请粘贴代码文本，不能使用文件链接。", 400)
+            payload = review_paste(session, actor, source, language)
+        else:
+            return _error("invalid_source", "请只提交粘贴代码，或只提交作业版本和文件编号。", 400)
+        return jsonify(payload), 201
 
 
 @private_review_api.get("/reviews/<review_id>")
@@ -80,11 +85,4 @@ def get_private_review(review_id: str):
     if actor is None:
         return _error("unauthenticated", "请先登录。", 401)
     with current_app.extensions["session_factory"]() as session:
-        record = session.scalar(select(ReviewRecord).where(
-            ReviewRecord.review_id == review_id,
-            ReviewRecord.creator_id == actor["user_id"],
-            ReviewRecord.mode == "paste",
-        ))
-        if record is None:
-            return _error("not_found", "评审记录不存在。", 404)
-        return jsonify(_response(record))
+        return jsonify(get_review(session, actor, review_id)), 200, {"Cache-Control": "no-store"}

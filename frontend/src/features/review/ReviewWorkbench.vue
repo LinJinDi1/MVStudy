@@ -34,12 +34,31 @@ const isStale = computed(() => {
 })
 const editorLines = computed(() => source.value.split('\n'))
 const count = computed(() => result.value?.findings.length ?? 0)
+const copyFeedback = ref('')
+const copying = ref(false)
+
+async function copyReviewId() {
+  const report = result.value
+  if (!report || isStale.value || copying.value) return
+  copying.value = true
+  copyFeedback.value = ''
+  try {
+    await navigator.clipboard.writeText(report.review_id)
+    if (result.value === report) copyFeedback.value = '已复制评审编号'
+  } catch {
+    if (result.value === report) copyFeedback.value = '无法自动复制，请选中编号后手动复制。'
+  } finally {
+    if (result.value === report) copying.value = false
+  }
+}
 
 async function loadResult(action: () => Promise<Review>, code: ReviewedCode | null = null) {
   if (loading.value) return
   loading.value = true
   error.value = ''
   displayedReview.value = null
+  copying.value = false
+  copyFeedback.value = ''
   try {
     displayedReview.value = { report: await action(), code }
   } catch (e) {
@@ -131,8 +150,19 @@ function restoreReview() {
           <div v-else-if="!result" class="empty"><div class="spark">✦</div><b>等待开始评审</b><span>提交代码后，建议会显示在这里。</span></div>
           <div v-else class="findings">
             <div class="summary" role="status">{{ result.summary }} · 规则版本 {{ result.rule_version }}</div>
-            <p v-if="authenticated" class="review-record-id">评审编号：<code>{{ result.review_id }}</code></p>
-            <p v-if="!reviewedCode" class="review-location-note">历史评审未保存源码，行号仅供参考。</p>
+            <div v-if="authenticated" class="review-record-id">
+              <span>评审编号</span>
+              <code>{{ result.review_id }}</code>
+              <button type="button" class="review-copy" :disabled="copying" @click="copyReviewId">
+                {{ copying ? '复制中…' : '复制编号' }}
+              </button>
+              <span role="status">{{ copyFeedback }}</span>
+            </div>
+            <p v-if="result.submission_id && result.file_id" class="review-location-note">
+              作业提交 <code>{{ result.submission_id }}</code> · 文件 <code>{{ result.file_id }}</code><br>
+              行号对应这次提交的原文件，与左侧编辑框无关。
+            </p>
+            <p v-else-if="!reviewedCode" class="review-location-note">历史评审未保存源码，行号仅供参考。</p>
             <p v-else-if="count" class="review-location-note">点击行号可跳到编辑框中的对应代码。</p>
             <article v-for="finding in result.findings" :key="finding.id" class="finding">
               <div class="finding-top">
@@ -173,24 +203,25 @@ function restoreReview() {
 .review-lookup-controls { display: flex; flex-wrap: wrap; gap: 8px; }
 .review-lookup input { font: inherit; width: min(340px, 100%); border: 1px solid #767d8b; border-radius: 8px; padding: 8px; }
 .review-lookup input:focus-visible { outline: 2px solid #4b3cb0; outline-offset: 2px; }
-.review-record-id { font-size: 13px; overflow-wrap: anywhere; }
+.review-record-id { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.review-record-id code { user-select: all; overflow-wrap: anywhere; }
+.review-record-id [role="status"] { color: #49566b; }
 .review-language { color: #34425a; font-size: .75rem; }
 .review-language select { min-height: 44px; margin-inline-start: 4px; border: 1px solid #767d8b; border-radius: 8px; background: #fff; color: inherit; font: inherit; padding-inline: 6px; }
 .review-language select:focus-visible, .editor textarea:focus-visible { outline: 2px solid #4b3cb0; outline-offset: -2px; }
 .editor textarea { white-space: pre; }
-.review-location-note { color: #49566b; font-size: .8125rem; }
+.review-location-note { overflow-wrap: anywhere; color: #49566b; font-size: .8125rem; }
 .review-stale { margin: 16px; }
 .finding-top { align-items: center; flex-wrap: wrap; gap: 8px; }
 .finding-location { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; color: #49566b; }
-.review-line-link {
+.review-copy, .review-line-link {
   min-height: 44px;
   padding: 6px 8px;
   background: #f0efff;
   color: #3d329b;
   font-size: .8125rem;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
-.review-line-link:hover { background: #e4e0ff; }
-.review-line-link:focus-visible { outline: 2px solid #4b3cb0; outline-offset: 2px; }
+.review-line-link { text-decoration: underline; text-underline-offset: 3px; }
+.review-copy:hover, .review-line-link:hover { background: #e4e0ff; }
+.review-copy:focus-visible, .review-line-link:focus-visible { outline: 2px solid #4b3cb0; outline-offset: 2px; }
 </style>

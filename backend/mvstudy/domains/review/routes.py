@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from flask import Blueprint, current_app, jsonify, request
 
-from .review_service import review_source, rule_version_for
+from .review_service import review_payload, review_source, rule_version_for
 
 review_api = Blueprint("review_demo", __name__, url_prefix="/api")
 
@@ -37,22 +37,6 @@ def _validate_paste(body):
     return (source, language), None
 
 
-def _review_payload(review_id, submission_id, language, rule_version, findings, created_at):
-    return {
-        "review_id": review_id,
-        "submission_id": submission_id,
-        "status": "completed",
-        "language": language,
-        "rule_version": rule_version,
-        "dimensions": ["static_correctness_hints", "style"],
-        "findings": findings,
-        "summary": f"静态检查完成，发现 {len(findings)} 项可供参考的建议。",
-        "is_ai_assisted": False,
-        "execution_performed": False,
-        "created_at": created_at.isoformat(),
-    }
-
-
 @review_api.post("/reviews")
 def create_review():
     body = request.get_json(silent=True)
@@ -61,7 +45,7 @@ def create_review():
         return error
     source, language = parsed
     review_id = str(uuid.uuid4())
-    result = _review_payload(
+    result = review_payload(
         review_id, body.get("submission_id"), language, rule_version_for(language),
         review_source(source, language), datetime.now(timezone.utc),
     )
