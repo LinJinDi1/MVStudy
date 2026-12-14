@@ -6,7 +6,7 @@
 
 **Blocked by:** [01 — 从空库登录并识别所属班级](01-login.md)；[08 — 用已知班级数据生成可复算的周报](08-weekly-metrics.md)；[12 — 发布新版本并重开旧版](12-publish.md)
 
-**Status:** <span class="token entity" title="​">&#8203;</span> done
+**Status:** done
 
 - [x] 同一 event_id、同内容重放只写一次；同编号异内容返回 event_conflict。
 - [x] 个人学习保留空 class_id；日志中无原图、学生代码和提示词；类型及来源按 E1 校验。
