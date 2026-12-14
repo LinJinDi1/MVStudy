@@ -64,7 +64,7 @@ def fetch_grade(submission_id: str):
     if not actor: return _error(TeachingError("unauthenticated", "请先登录。", 401))
     session = _session()
     try:
-        return jsonify(read_grade(session, actor, submission_id)), 200
+        return jsonify(read_grade(session, actor, submission_id)), 200, {"Cache-Control": "no-store"}
     except TeachingError as e:
         return _error(e)
     finally:
