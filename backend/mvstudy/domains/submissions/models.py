@@ -13,6 +13,11 @@ from mvstudy.db import Base
 class Submission(Base):
     __tablename__ = "submissions"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["assignment_id", "student_id"],
+            ["assignment_recipients.assignment_id", "assignment_recipients.student_id"],
+            name="fk_submissions_recipient",
+        ),
         UniqueConstraint("assignment_id", "student_id", "revision", name="uq_submission_revision"),
         CheckConstraint("revision > 0", name="ck_submission_revision"),
     )

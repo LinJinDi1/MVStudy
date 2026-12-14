@@ -1,40 +1,62 @@
-"""3 号产生的终态事件（E1 的生产责任在 3 号，接收能力 E1 归 8 号）。
+"""终态行即待发清单。E1 确认和已送达标记在同一事务提交。"""
 
-15 号票（8 号）被 01/08/12 阻塞，尚未交付 record_event。此处先把事件结构与
-唯一 event_id 固定下来，executor 在终态调用 emit_run_finished；8 号 E1 就绪后
-只替换 _publish 内部为 record_event(event)，事件契约不变。
-"""
 from __future__ import annotations
 
-import uuid
+import logging
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Callable
 
-# 8 号 E1 就绪后注入 record_event；此前为 no-op，不影响本模块测试。
-_publisher: Callable[[dict[str, Any]], None] | None = None
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from mvstudy.domains.analytics import record_event
+
+from .models import Run
+
+log = logging.getLogger(__name__)
+_publisher: Callable[[dict], None] | None = None
 
 
-def set_publisher(fn: Callable[[dict[str, Any]], None] | None) -> None:
-    global _publisher
-    _publisher = fn
-
-
-def build_run_finished(run: dict[str, Any]) -> dict[str, Any]:
-    """E1：run.finished，成功/失败带 run_id；只含最少元信息，无原图/参数值/提示词。"""
+def build_run_finished(run: dict) -> dict:
     return {
-        "event_id": f"evt_{uuid.uuid4().hex[:12]}",
+        "event_id": f"run.finished:{run['run_id']}",
         "type": "run.finished",
-        "occurred_at": datetime.now(timezone.utc).isoformat(),
+        "occurred_at": run.get("ended_at") or datetime.now(timezone.utc).isoformat(),
         "user_id": run["owner_id"],
         "class_id": run.get("class_id"),
         "case_id": run.get("case_id"),
         "version": run.get("version"),
         "run_id": run["run_id"],
-        "status": "succeeded" if run["status"] == "succeeded" else "failed",
+        "status": run["status"],
     }
 
 
-def emit_run_finished(run: dict[str, Any]) -> None:
+def deliver_pending(session: Session) -> None:
+    pending = select(Run).where(
+        Run.status.in_(("succeeded", "failed")), ~Run.event_delivered,
+    ).order_by(Run.ended_at)
+    with session.begin():
+        for row in session.scalars(pending):
+            event = build_run_finished({
+                "run_id": row.run_id, "status": row.status, "owner_id": row.owner_id,
+                "case_id": row.case_id, "version": row.version, "class_id": row.class_id,
+                "ended_at": row.ended_at.isoformat(),
+            })
+            try:
+                with session.begin_nested():
+                    record_event(event, session)
+                    row.event_delivered = True
+            except Exception:
+                log.exception("终态事件待补发：%s", event["event_id"])
+
+
+def set_publisher(fn: Callable[[dict], None] | None) -> None:
+    """无数据库演示宿主的回调。"""
+    global _publisher
+    _publisher = fn
+
+
+def emit_run_finished(run: dict) -> dict:
     event = build_run_finished(run)
     if _publisher is not None:
         _publisher(event)

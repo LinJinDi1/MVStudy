@@ -115,12 +115,13 @@ class CasesCatalogTest(unittest.TestCase):
         """每个用例都从"只有 v1 的干净案例"开始。
 
         C2 的用例会发到 v2、v3，若共用状态，"列表仍是 v1"这类断言会被
-        前一个用例污染。TRUNCATE 四张表一次完成——分开删会因为
+        前一个用例污染。TRUNCATE 关联表一次完成——分开删会因为
         ``cases.current_version`` 的循环外键、以及 ``case_algorithms`` 对
         ``case_versions`` 的外键在提交时失败。
         """
 
-        run_sql("TRUNCATE materials, case_algorithms, case_versions, cases")
+        run_sql("TRUNCATE learning_events, run_outputs, runs, materials, "
+                "case_algorithms, case_versions, cases")
         session = build_session_factory(build_engine(TEST_URL))()
         try:
             seed_cases(session)

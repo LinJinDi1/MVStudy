@@ -13,8 +13,8 @@ def _gen_id(prefix: str) -> str:
 class Assignment(Base):  #作业任务
     __tablename__ = "assignments"
     assignment_id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: _gen_id("a"))
-    teacher_id: Mapped[str] = mapped_column(ForeignKey("users.user_id", name="fk_assignments_teacher"), nullable=False)
-    class_id: Mapped[str] = mapped_column(ForeignKey("classes.class_id", name="fk_assignments_class"), nullable=False)
+    teacher_id: Mapped[str] = mapped_column(ForeignKey("users.user_id", name="fk_assignments_teacher"), index=True)
+    class_id: Mapped[str] = mapped_column(ForeignKey("classes.class_id", name="fk_assignments_class"), index=True)
     case_id: Mapped[str] = mapped_column(Text, nullable=False)
     version: Mapped[int] = mapped_column(nullable=False)
     kind: Mapped[str] = mapped_column(Text, nullable=False)
@@ -35,7 +35,7 @@ class Grade(Base):  #成绩
         ForeignKey("submissions.submission_id", name="fk_grades_submission"), 
         primary_key=True
     )
-    grader_id: Mapped[str] = mapped_column(ForeignKey("users.user_id", name="fk_grades_grader"), nullable=False)
+    grader_id: Mapped[str] = mapped_column(ForeignKey("users.user_id", name="fk_grades_grader"), index=True)
     score: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
     comment: Mapped[str] = mapped_column(Text, default="")
     graded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -1,10 +1,15 @@
 import { getToken } from '../platform'
 
+export type ParamValue = number | string | boolean
 export type ParamRule = {
-  type: 'integer' | 'number' | 'string'
+  type: 'integer' | 'number' | 'string' | 'boolean'
+  description?: string
+  enum?: string[]
+  minLength?: number
+  maxLength?: number
   minimum?: number
   maximum?: number
-  default?: number | string
+  default?: ParamValue
 }
 export type Algorithm = {
   algorithm_id: string
@@ -14,6 +19,10 @@ export type Algorithm = {
     properties: { params: { properties: Record<string, ParamRule> } }
   }
   timeout_s: number
+}
+export type Catalog = {
+  items: Algorithm[]
+  unavailable?: Pick<Algorithm, 'algorithm_id' | 'algorithm_version' | 'name'>[]
 }
 export type Run = {
   run_id: string
@@ -46,17 +55,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 /** A1：取指定案例版本绑定的登记算法；参数由该版本的 case_algorithms 决定。 */
-export function listAlgorithms(caseId = 'edge-case', version = 1): Promise<{ items: Algorithm[] }> {
+export function listAlgorithms(caseId = 'edge-case', version = 1): Promise<Catalog> {
   return request(`/api/algorithms?case_id=${encodeURIComponent(caseId)}&version=${version}`)
 }
 
 export function submitRun(body: {
   case_id: string
   version: number
+  class_id?: string
   algorithm_id: string
   algorithm_version: string
   input_file_id: string
-  params: Record<string, number | string>
+  params: Record<string, ParamValue>
 }): Promise<{ run_id: string; status: string }> {
   return request('/api/runs', {
     method: 'POST',
@@ -66,32 +76,30 @@ export function submitRun(body: {
 }
 
 export function getRun(runId: string): Promise<Run> {
-  return request(`/api/runs/${runId}`)
+  return request(`/api/runs/${encodeURIComponent(runId)}`)
 }
 
 export function outputUrl(runId: string, fileId: string): string {
   return `${BASE}/api/runs/${encodeURIComponent(runId)}/outputs/${encodeURIComponent(fileId)}`
 }
 
-/** 产物按运行编号取，并带上本人的 Bearer 凭证。 */
-export async function fetchOutput(runId: string, fileId: string): Promise<Blob> {
-  const response = await fetch(outputUrl(runId, fileId), {
-    headers: authHeaders(),
-  })
-  if (!response.ok) throw new Error(`产物下载失败（${response.status}）`)
+async function fetchImage(url: string): Promise<Blob> {
+  const response = await fetch(url, { headers: authHeaders() })
+  if (!response.ok) throw new Error(`图片下载失败（${response.status}）`)
   return response.blob()
 }
 
-/** 本地样例：把选中的图片登记为 file_id。F1 就绪后改走 F1 上传。 */
-export async function registerLocalImage(file: File): Promise<{ file_id: string }> {
+export function fetchInput(fileId: string) {
+  return fetchImage(`${BASE}/api/files/${encodeURIComponent(fileId)}`)
+}
+
+export function fetchOutput(runId: string, fileId: string) {
+  return fetchImage(outputUrl(runId, fileId))
+}
+
+/** 保留原调用名；正式实验和通用上传共用 F1。 */
+export function registerLocalImage(file: File): Promise<{ file_id: string }> {
   const form = new FormData()
   form.append('file', file)
-  const response = await fetch(`${BASE}/api/experiments/local-files`, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: form,
-  })
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.error?.message || '图片登记失败')
-  return data
+  return request('/api/files', { method: 'POST', body: form })
 }

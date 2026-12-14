@@ -1,17 +1,10 @@
-"""异步执行与状态推进（03 号票本地样例）。
-
-契约要求"独立进程执行"和超时控制。03 号票先用后台执行单元贯通软件路径；
-20 号票接 PostgreSQL 持久队列后替换为独立 worker 进程，execute() 入口不变。
-"""
+"""仅无库演示宿主使用的样例执行器；正式运行由 worker 领取。"""
 from __future__ import annotations
 
 import os
 import tempfile
-import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from typing import Any, Callable
 
 from flask import Flask
 
@@ -55,12 +48,11 @@ def _run(app: Flask, run_id: str) -> None:
             outputs=[{"file_id": file_id, "label": "边缘图"}],
             error=None, detail=info,
         )
-        events.emit_run_finished(store.get_run(app, run_id))
-    except Exception as exc:  # 失败进入终态，释放资源，带原因（20 号票复用此终态逻辑）
+    except Exception as exc:
         elapsed_ms = int((store.now() - started) * 1000)
         store.update_run(
             app, run_id, status="failed", ended_at=_iso(),
             elapsed_ms=elapsed_ms, outputs=[],
             error={"code": "algorithm_error", "message": str(exc)[:300] or "算法执行失败。"},
         )
-        events.emit_run_finished(store.get_run(app, run_id))
+    events.emit_run_finished(store.get_run(app, run_id))

@@ -73,6 +73,12 @@ class TestValidation(unittest.TestCase):
         with self.assertRaises(InvalidEvent):
             record_event(valid_event(type="unknown.event"), self.store)
 
+    def test_run_finished_requires_terminal_run(self):
+        for run_id, status in ((None, "failed"), ("r1", "running")):
+            with self.assertRaises(InvalidEvent):
+                record_event(valid_event(type="run.finished", run_id=run_id, status=status), self.store)
+        self.assertEqual(self.store, {})
+
     def test_personal_learning_keeps_empty_class_id(self):
         """个人学习允许空 class_id，不当成错误。"""
         result = record_event(
