@@ -61,7 +61,10 @@ def test_upgrade_preserves_original_and_new_bindings(tmp_path_factory):
     from mvstudy.domains.cases.seed import seed as seed_cases
 
     with private_database(tmp_path_factory) as config:
-        assert ScriptDirectory.from_config(config).get_heads() == ["0009_experiments_runs"]
+        scripts = ScriptDirectory.from_config(config)
+        assert len(scripts.get_heads()) == 1
+        revisions = {revision.revision for revision in scripts.walk_revisions(head="head")}
+        assert {"0009_experiments_runs", "0009_submission_reviews"} <= revisions
         command.upgrade(config, "0008_case_algorithms")
         engine = build_engine()
         try:
