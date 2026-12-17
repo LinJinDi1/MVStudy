@@ -2,8 +2,11 @@
 
 身份来源优先取 flask.g.current_actor（正式 host 由 01 号在登录中间件注入，
 结构同 U2 /me）；本地联调与 demo 退化为读取 X-Actor 请求头里的 JSON，
-因此 01 号接入 JWT 后本文件无需修改。当前数据来自假快照，
-接真表时只替换 fake_snapshot.load_snapshot。
+因此 01 号接入 JWT 后本文件无需修改。
+
+数据源：宿主注册了 session_factory（正式 app.py）时读真实业务表（工单 26）；
+未提供会话工厂时退回假快照，供本地 demo 与单元测试使用。两种来源返回同一
+快照结构，权限校验、区间校验和统计口径都不变。
 """
 from __future__ import annotations
 
@@ -11,10 +14,11 @@ import json
 from datetime import datetime
 from typing import Any
 
-from flask import Blueprint, Flask, g, jsonify, request
+from flask import Blueprint, Flask, current_app, g, jsonify, request
 
-from .fake_snapshot import load_snapshot
+from .fake_snapshot import load_snapshot as load_demo_snapshot
 from .metrics import build_analytics, build_weekly_report
+from .real_snapshot import load_snapshot as load_real_snapshot
 
 analytics_api = Blueprint("analytics", __name__, url_prefix="/api")
 
@@ -76,8 +80,20 @@ def _parse_range(source: Any):
     return start, end, frm, to
 
 
+def _load_snapshot(class_id: str, start: datetime, end: datetime) -> dict[str, Any] | None:
+    """有会话工厂读真表，否则退回假快照；用完即关会话。"""
+    factory = current_app.extensions.get("session_factory")
+    if factory is None:
+        return load_demo_snapshot(class_id)
+    session = factory()
+    try:
+        return load_real_snapshot(class_id, session, start, end)
+    finally:
+        session.close()
+
+
 def _metrics_for(class_id: str, start: datetime, end: datetime) -> dict[str, Any] | None:
-    snap = load_snapshot(class_id)
+    snap = _load_snapshot(class_id, start, end)
     if snap is None:
         return None
     return build_analytics(
@@ -131,8 +147,14 @@ def weekly_report(class_id: str):
     return jsonify(report)
 
 
-def create_analytics_demo() -> Flask:
-    """仅供本地联调的最小宿主；正式 host 注册 analytics_api 即可。"""
+def create_analytics_demo(session_factory=None) -> Flask:
+    """本地联调/测试最小宿主；正式 host 注册 analytics_api 即可。
+
+    传入 session_factory 时 E2/E3 改读真实业务表（工单 26 集成测试用），
+    不传则沿用假快照。
+    """
     app = Flask(__name__)
+    if session_factory is not None:
+        app.extensions["session_factory"] = session_factory
     app.register_blueprint(analytics_api)
     return app

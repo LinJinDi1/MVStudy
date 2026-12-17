@@ -13,6 +13,7 @@ from flask_cors import CORS
 
 from .config import MULTIPART_OVERHEAD_BYTES, load_config
 from .db import build_engine, build_session_factory
+from .domains.analytics.routes import analytics_api
 from .domains.assistant import RUN_TOOLS, create_assistant_blueprint, health_api, run_catalog
 from .domains.cases.routes import cases_api
 from .domains.experiments import experiments_api
@@ -76,6 +77,7 @@ def create_app(config: dict | None = None) -> Flask:
             session.close()
 
     app.register_blueprint(platform_api)
+    app.register_blueprint(analytics_api)
     app.register_blueprint(cases_api)
     app.register_blueprint(private_review_api)
     app.register_blueprint(submissions_api)
