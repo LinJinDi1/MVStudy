@@ -1,0 +1,6 @@
+# 31 号票可选依赖：语义嵌入（本地模型，0 API 费用、材料不外发）。
+# 仅在需要跑语义对照评测时安装：
+#   pip install -r backend/requirements-ml.txt
+# 不装也能跑关键词 / 字面哈希评测（run_eval.py --no-semantic）。
+sentence-transformers>=3.0,<4
+# 国内下载模型权重需设镜像：HF_ENDPOINT=https://hf-mirror.com

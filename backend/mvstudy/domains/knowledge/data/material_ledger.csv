@@ -1,0 +1,100 @@
+﻿case_id,version,kind,visibility,title,source,url,version_pin,license,status,owner
+mv-01-lenet-mnist,1,lecture,course,LeNet 逐层实现与训练（《动手学深度学习》卷积网络章）,Dive into Deep Learning（中文版）,https://zh.d2l.ai/chapter_convolutional-neural-networks/lenet.html,2026-12 在线版,CC BY-SA 4.0（教材）,可直连,2 号
+mv-01-lenet-mnist,1,lecture,course,卷积网络：局部连接、权值共享与池化（课程讲义）,Stanford CS231n 课程笔记,https://cs231n.github.io/convolutional-networks/,2026 在线版,课程站点公开访问,可直连,2 号
+mv-01-lenet-mnist,1,reference,course,LeNet-5 原始论文（错误率对比见 Fig. 9）,Proceedings of the IEEE,https://doi.org/10.1109/5.726791,"86(11), 1998",IEEE 版权，链接可引用,可直连,2 号
+mv-01-lenet-mnist,1,dataset,course,MNIST 手写数字库（60k/10k，28×28）,LeCun 官方 MNIST 页,http://yann.lecun.com/exdb/mnist/,1998 版，文件未变更,公开下载，无注册,可直连,2 号
+mv-01-lenet-mnist,1,code,course,LeNet-5 教学实现（框架版，非作者原始实现）,Dive into Deep Learning 配套代码,https://zh.d2l.ai/chapter_convolutional-neural-networks/lenet.html,随教材版本,CC BY-SA 4.0,可直连,2 号
+mv-01-lenet-mnist,1,exercise,course,习题：复现 0.95% 并做 MLP/CNN 参数-错误率对照,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-01-lenet-mnist,1,answer,staff,参考答案：训练曲线、混淆矩阵与错例分析,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-02-resnet-imagenet,1,lecture,course,残差网络：退化问题与恒等捷径（教材章）,Dive into Deep Learning（中文版）,https://zh.d2l.ai/chapter_convolutional-modern/resnet.html,2026-12 在线版,CC BY-SA 4.0,可直连,2 号
+mv-02-resnet-imagenet,1,lecture,course,迁移学习：预训练特征的复用与微调,Stanford CS231n 课程笔记,https://cs231n.github.io/transfer-learning/,2026 在线版,课程站点公开访问,可直连,2 号
+mv-02-resnet-imagenet,1,reference,course,ResNet 原始论文（CVPR 2016 开放获取版）,CVF Open Access,https://openaccess.thecvf.com/content_cvpr_2016/html/He_Deep_Residual_Learning_CVPR_2016_paper.html,CVPR 2016,CVF 开放获取,可直连,2 号
+mv-02-resnet-imagenet,1,code,course,作者官方 Caffe 网络定义与训练曲线（非 PyTorch）,KaimingHe/deep-residual-networks,https://github.com/KaimingHe/deep-residual-networks,master，末次提交 2017-10-28,MIT,可直连,2 号
+mv-02-resnet-imagenet,1,dataset,course,"ImageNet ILSVRC2012（1,000 类，约 128 万训练图）",ImageNet 官方站,https://www.image-net.org/,ILSVRC2012 固定划分,非商用，需注册同意条款,文献互证,课程持有人 + 法务
+mv-02-resnet-imagenet,1,exercise,course,习题：同深度 plain/残差对照，复现退化现象,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-02-resnet-imagenet,1,answer,staff,参考答案：训练/验证误差曲线与 FLOPs 对照表,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-03-vit-imagenet,1,lecture,course,视觉 Transformer：patch 化与位置编码（教材章）,Dive into Deep Learning（中文版）,https://zh.d2l.ai/chapter_attention-mechanisms-and-transformers/vision-transformer.html,2026-12 在线版,CC BY-SA 4.0,可直连,2 号
+mv-03-vit-imagenet,1,reference,course,ViT 原始论文（含数据规模消融）,arXiv / ICLR 2021,https://arxiv.org/abs/2010.11929,arXiv:2010.11929v2,arXiv 非独占许可,可直连,2 号
+mv-03-vit-imagenet,1,code,course,作者官方 JAX/Flax 实现与 ImageNet-21k 权重,google-research/vision_transformer,https://github.com/google-research/vision_transformer,main，末次提交 2026-10-01,Apache-2.0,可直连,2 号
+mv-03-vit-imagenet,1,dataset,course,ImageNet-1k / 21k（JFT-300M 不可得，需标注）,ImageNet 官方站,https://www.image-net.org/,ILSVRC2012 / 21k 版本,非商用，需注册,文献互证,课程持有人 + 法务
+mv-03-vit-imagenet,1,exercise,course,习题：同算力下 ResNet 与 ViT 的小数据对照,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-03-vit-imagenet,1,answer,staff,参考答案：89% 与 78% 两档结果的解释要点,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-04-gtsrb-sign,1,reference,course,GTSRB 官方说明：43 类、划分、标注格式与最终榜单,"German Traffic Sign Benchmarks（INI, Ruhr-Universität Bochum）",https://github.com/houbensebastian/GermanTrafficSignBenchmarks,2026-08 同步版（原 benchmark.ini.rub.de 已并入）,站点公开访问,可直连,2 号
+mv-04-gtsrb-sign,1,dataset,course,GTSRB 数据（>5 万张 PPM，43 类）,官方下载（sid.erda.dk 归档）,https://sid.erda.dk/public/archives/daaeac0d7ce1152aea9b61d9f1e19370/published-archive.html,2011 竞赛版,研究用途，需遵守站点条款,可直连,2 号
+mv-04-gtsrb-sign,1,code,course,官方 Python 读取/预处理脚本（不含训练）,GermanTrafficSignBenchmarks/GTSRB_Python_code,https://github.com/houbensebastian/GermanTrafficSignBenchmarks,2026-08 提交,随仓库声明,可直连,2 号
+mv-04-gtsrb-sign,1,lecture,course,讲义：颜色/形状先验与 CNN 的对比（中文）,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-04-gtsrb-sign,1,exercise,course,习题：类别不均衡下的重采样与阈值选择,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-04-gtsrb-sign,1,answer,staff,参考答案：混淆矩阵与易混类别（限速 30/50 等）,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-05-yolo-voc,1,lecture,course,单阶段检测：锚框、网格与损失设计（教材章）,Dive into Deep Learning（中文版）,https://zh.d2l.ai/chapter_computer-vision/ssd.html,2026-12 在线版,CC BY-SA 4.0,可直连,2 号
+mv-05-yolo-voc,1,lecture,course,YOLO 系列工程文档（数据格式、训练与导出）,Ultralytics 官方文档,https://docs.ultralytics.com/,2026 在线版,AGPL-3.0（代码）/ 文档站点公开,可直连,2 号
+mv-05-yolo-voc,1,reference,course,YOLOv1 原始论文（CVPR 2016 开放获取版）,CVF Open Access,https://openaccess.thecvf.com/content_cvpr_2016/html/Redmon_You_Only_Look_CVPR_2016_paper.html,CVPR 2016,CVF 开放获取,可直连,2 号
+mv-05-yolo-voc,1,code,course,作者官方 Darknet 实现（YOLOv1/v2 原始代码）,pjreddie/darknet,https://github.com/pjreddie/darknet,master，末次提交 2024-05-03,许可未标准化声明（NOASSERTION）,可直连,2 号
+mv-05-yolo-voc,1,dataset,course,PASCAL VOC 2007/2012（20 类，含标注）,Oxford VGG 官方站,http://host.robots.ox.ac.uk/pascal/VOC/voc2012/,VOC2012 发布版,研究用途，可自由下载,可直连,2 号
+mv-05-yolo-voc,1,exercise,course,习题：网格尺寸对密集小目标召回的影响,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-05-yolo-voc,1,answer,staff,参考答案：mAP-速度曲线与误差分解复现,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-06-maskrcnn-coco,1,lecture,course,区域卷积网络家族：R-CNN → Fast/Faster R-CNN（教材章）,Dive into Deep Learning（中文版）,https://zh.d2l.ai/chapter_computer-vision/rcnn.html,2026-12 在线版,CC BY-SA 4.0,可直连,2 号
+mv-06-maskrcnn-coco,1,lecture,course,Mask R-CNN 专章（RoIAlign 与掩码分支）,待课程持有人编写,—,—,—,部分,课程持有人
+mv-06-maskrcnn-coco,1,reference,course,Mask R-CNN 原始论文（ICCV 2017 开放获取版）,CVF Open Access,https://openaccess.thecvf.com/content_iccv_2017/html/He_Mask_R-CNN_ICCV_2017_paper.html,ICCV 2017,CVF 开放获取,可直连,2 号
+mv-06-maskrcnn-coco,1,code,course,Detectron2：Mask R-CNN 参考实现与预训练权重,facebookresearch/detectron2,https://github.com/facebookresearch/detectron2,main，末次提交 2026-12-08,Apache-2.0,可直连,2 号
+mv-06-maskrcnn-coco,1,dataset,course,COCO 2017（118k 训练 / 5k 验证，80 类）,COCO 官方站,https://cocodataset.org/,2017 版,CC BY 4.0（图片版权归原主）,可直连,2 号
+mv-06-maskrcnn-coco,1,exercise,course,习题：RoIPool 与 RoIAlign 的掩码错位对比,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-06-maskrcnn-coco,1,answer,staff,参考答案：AP@[.5:.95] 计算过程与错例,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-07-fcn-voc,1,lecture,course,语义分割与转置卷积（教材章）,Dive into Deep Learning（中文版）,https://zh.d2l.ai/chapter_computer-vision/transposed-conv.html,2026-12 在线版,CC BY-SA 4.0,可直连,2 号
+mv-07-fcn-voc,1,lecture,course,语义分割数据集与评测（mIoU 定义）,Dive into Deep Learning（中文版）,https://zh.d2l.ai/chapter_computer-vision/semantic-segmentation-and-dataset.html,2026-12 在线版,CC BY-SA 4.0,可直连,2 号
+mv-07-fcn-voc,1,reference,course,FCN 原始论文（CVPR 2015 开放获取版）,CVF Open Access,https://openaccess.thecvf.com/content_cvpr_2015/html/Long_Fully_Convolutional_Networks_2015_CVPR_paper.html,CVPR 2015,CVF 开放获取,可直连,2 号
+mv-07-fcn-voc,1,code,course,作者官方 Caffe 模型定义与训练脚本,shelhamer/fcn.berkeleyvision.org,https://github.com/shelhamer/fcn.berkeleyvision.org,master，末次提交 2021-09-27,未声明标准许可（仅教学参考）,可直连,2 号
+mv-07-fcn-voc,1,dataset,course,PASCAL VOC 2012（含分割标注）,Oxford VGG 官方站,http://host.robots.ox.ac.uk/pascal/VOC/voc2012/,VOC2012 发布版,研究用途，可自由下载,可直连,2 号
+mv-07-fcn-voc,1,exercise,course,习题：跳连层数对边界 mIoU 的影响,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-07-fcn-voc,1,answer,staff,参考答案：59.4/62.4/62.7 三档复现记录,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-08-unet-isbi,1,lecture,course,ISBI 2012 EM 分割挑战赛说明（数据、指标、提交格式）,ImageJ / Fiji 事件页,https://imagej.net/events/isbi-2012-segmentation-challenge,2012 起长期在线,站点公开访问,可直连,2 号
+mv-08-unet-isbi,1,reference,course,U-Net 原始论文（MICCAI 2015）,Springer（MICCAI 论文集）,https://doi.org/10.1007/978-3-319-24574-4_28,LNCS 9351,Springer 版权，链接可引用,可直连,2 号
+mv-08-unet-isbi,1,code,course,作者官方 Caffe 实现与预训练权重,University of Freiburg（Ronneberger 主页）,https://lmb.informatik.uni-freiburg.de/people/ronneber/u-net/,2015 版,学术使用，需注明来源,可直连,2 号
+mv-08-unet-isbi,1,code,course,Keras 复现（含数据与训练脚本，便于课堂演示）,zhixuhao/unet,https://github.com/zhixuhao/unet,master，末次提交 2026-03-27,MIT,可直连,2 号
+mv-08-unet-isbi,1,dataset,course,ISBI 2012 EM 训练集（30 张 512×512）,挑战赛官方页,https://imagej.net/events/isbi-2012-segmentation-challenge,2012 版,挑战赛条款,可直连,2 号
+mv-08-unet-isbi,1,exercise,course,习题：有/无弹性形变增广的 Dice 对比,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-08-unet-isbi,1,answer,staff,参考答案：三个指标的读法与常见误读,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-09-facenet-lfw,1,reference,course,FaceNet 原始论文（含 LFW/YTF 结果与三元组挖掘）,arXiv / CVPR 2015,https://arxiv.org/abs/1503.03832,arXiv:1503.03832v3,arXiv 非独占许可,可直连,2 号
+mv-09-facenet-lfw,1,dataset,course,"LFW：13,233 张 / 5,749 人 / 6,000 对评测协议",UMass Amherst 官方页,http://vis-www.cs.umass.edu/lfw/,2007 版,学术研究可用,文献互证,课程持有人
+mv-09-facenet-lfw,1,code,course,社区复现（Keras/TF，含预训练模型；非官方）,davidsandberg/facenet,https://github.com/davidsandberg/facenet,master，末次提交 2023-07-24,MIT,可直连,2 号
+mv-09-facenet-lfw,1,lecture,course,讲义：度量学习与三元组损失（中文）,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-09-facenet-lfw,1,exercise,course,习题：阈值-误接受率/误拒绝率曲线与业务取舍,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-09-facenet-lfw,1,answer,staff,参考答案：22 个错例的分类与标注噪声讨论,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-10-crnn-ocr,1,reference,course,CRNN 原始论文（TPAMI 版，含词典口径对照表）,arXiv / IEEE TPAMI,https://arxiv.org/abs/1507.05717,arXiv:1507.05717v1,arXiv 非独占许可,可直连,2 号
+mv-10-crnn-ocr,1,code,course,作者官方 Torch 实现（含训练与评测脚本）,bgshih/crnn,https://github.com/bgshih/crnn,master，末次提交 2019-03-04,MIT,可直连,2 号
+mv-10-crnn-ocr,1,dataset,course,SynthText 合成训练集（约 800 万词，词级标注）,Oxford VGG 官方站,https://www.robots.ox.ac.uk/~vgg/data/text/,2014 版,研究用途，需遵守站点条款,可直连,2 号
+mv-10-crnn-ocr,1,dataset,course,"IIIT-5K 评测集（3,000 张词图）",IIIT Hyderabad CVIT,https://cvit.iiit.ac.in/research/projects/cvit-projects/the-iiit-5k-word-dataset,2013 版,学术申请后下载,文献互证,课程持有人
+mv-10-crnn-ocr,1,lecture,course,讲义：CTC 对齐与不定长序列解码（中文）,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-10-crnn-ocr,1,exercise,course,习题：有/无词典两种口径的指标差异,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-10-crnn-ocr,1,answer,staff,参考答案：易混字符（0/O、1/l）与后处理策略,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-11-hrnet-pose,1,reference,course,HRNet 原始论文（COCO/MPII 结果与结构消融）,arXiv / CVPR 2019,https://arxiv.org/abs/1902.09212,arXiv:1902.09212v1,arXiv 非独占许可,可直连,2 号
+mv-11-hrnet-pose,1,code,course,作者官方 PyTorch 实现与 COCO/MPII 预训练权重,leoxiaobin/deep-high-resolution-net.pytorch,https://github.com/leoxiaobin/deep-high-resolution-net.pytorch,master，末次提交 2024-08-30,MIT,可直连,2 号
+mv-11-hrnet-pose,1,dataset,course,COCO Keypoints 2017（17 关键点标注）,COCO 官方站,https://cocodataset.org/,2017 版,CC BY 4.0（图片版权归原主）,可直连,2 号
+mv-11-hrnet-pose,1,lecture,course,讲义：热力图监督与多尺度融合（中文）,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-11-hrnet-pose,1,exercise,course,习题：输入分辨率对 AP 与小目标召回的影响,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-11-hrnet-pose,1,answer,staff,参考答案：遮挡与多人场景的失败模式分析,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-12-raft-flow,1,reference,course,RAFT 原始论文（含 Sintel/KITTI 指标与消融）,arXiv / ECCV 2020,https://arxiv.org/abs/2003.12039,arXiv:2003.12039v3,arXiv 非独占许可,可直连,2 号
+mv-12-raft-flow,1,code,course,作者官方 PyTorch 实现与预训练权重,princeton-vl/RAFT,https://github.com/princeton-vl/RAFT,master，末次提交 2025-08-24,BSD-3-Clause,可直连,2 号
+mv-12-raft-flow,1,dataset,course,MPI Sintel（clean/final 两版，含光流真值）,MPI 官方站,http://sintel.is.tue.mpg.de/,2012 发布版,学术使用，需注册,可直连,课程持有人
+mv-12-raft-flow,1,dataset,course,KITTI Scene Flow 2015（真实车载，稀疏真值）,KITTI 官方站,https://www.cvlibs.net/datasets/kitti/eval_scene_flow.php,2015 版,学术使用，需注册,可直连,课程持有人
+mv-12-raft-flow,1,lecture,course,讲义：光流评价指标（EPE / F1-all）与可视化（中文）,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-12-raft-flow,1,exercise,course,习题：迭代次数对 EPE 的边际收益,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-12-raft-flow,1,answer,staff,参考答案：遮挡区与边界处的误差分析,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-13-srcnn-sr,1,reference,course,SRCNN 原始论文（TPAMI 扩展版）,arXiv / IEEE TPAMI,https://arxiv.org/abs/1501.00092,arXiv:1501.00092v3,arXiv 非独占许可,可直连,2 号
+mv-13-srcnn-sr,1,code,course,作者官方 MATLAB 训练/测试代码与模型,CUHK MMLab 项目页,https://mmlab.ie.cuhk.edu.hk/projects/SRCNN.html,2014 版,学术使用，需注明来源,可直连,2 号
+mv-13-srcnn-sr,1,code,course,TensorFlow 复现（便于课堂演示）,tegg89/SRCNN-Tensorflow,https://github.com/tegg89/SRCNN-Tensorflow,master，末次提交 2023-07-12,MIT,可直连,2 号
+mv-13-srcnn-sr,1,dataset,course,Set5 / Set14 评测集（社区镜像，需核对划分）,待课程持有人确认镜像,—,—,—,待确认,课程持有人
+mv-13-srcnn-sr,1,lecture,course,讲义：PSNR/SSIM 的定义与局限（中文）,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-13-srcnn-sr,1,exercise,course,习题：×4 下 SRCNN 与双三次的差距来源,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-13-srcnn-sr,1,answer,staff,参考答案：PSNR 与主观质量的偏差案例,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-14-patchcore-mvtec,1,reference,course,PatchCore 原始论文（MVTec AD 指标与消融）,arXiv / CVPR 2022,https://arxiv.org/abs/2106.08265,arXiv:2106.08265v2,arXiv 非独占许可,可直连,2 号
+mv-14-patchcore-mvtec,1,code,course,Amazon 官方实现与 MVTec 评测脚本,amazon-science/patchcore-inspection,https://github.com/amazon-science/patchcore-inspection,main，末次提交 2024-07-10,Apache-2.0,可直连,2 号
+mv-14-patchcore-mvtec,1,dataset,course,"MVTec AD（15 类 / 5,354 张 / 73 种缺陷）",MVTec 官方数据集页,https://www.mvtec.com/company/research/datasets/mvtec-ad,2021 扩展说明版,CC BY-NC-SA 4.0，禁止商用,可直连,课程持有人 + 法务
+mv-14-patchcore-mvtec,1,lecture,course,讲义：无监督异常检测的三种范式（重构/密度/嵌入）（中文）,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-14-patchcore-mvtec,1,exercise,course,习题：coreset 比例对漏检率与内存的权衡,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-14-patchcore-mvtec,1,answer,staff,参考答案：纹理类与物体类的失败模式对比,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-15-dr-eyepacs,1,reference,course,Gulshan 等原始论文（JAMA 2016，两个验证集结果）,JAMA / DOI,https://doi.org/10.1001/jama.2016.17216,316(22):2402–2410,JAMA 版权，链接可引用,可直连,2 号
+mv-15-dr-eyepacs,1,dataset,course,Kaggle 糖网检测竞赛数据（EyePACS 版，约 3.5 万训练图）,Kaggle 竞赛页,https://www.kaggle.com/c/diabetic-retinopathy-detection,2015 竞赛版,竞赛条款，不可再分发,需申请,课程持有人 + 法务
+mv-15-dr-eyepacs,1,code,course,迁移学习参考实现（Inception-v3 + 自定义分类头）,待课程持有人选定框架版本,—,—,—,缺件,课程持有人
+mv-15-dr-eyepacs,1,lecture,course,讲义：医学影像的阈值选择与评价指标（中文）,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-15-dr-eyepacs,1,exercise,course,习题：同一模型在两个数据集上的阈值迁移,待课程持有人编写,—,—,—,缺件,课程持有人
+mv-15-dr-eyepacs,1,answer,staff,参考答案：漏诊/误诊代价分析与工作点选择,待课程持有人编写,—,—,—,缺件,课程持有人
