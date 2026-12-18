@@ -1,4 +1,32 @@
-# 助教运行实验与服务状态（G1、H1）
+# 助教的五种工具与服务状态（G1、H1）
+
+带登录后的 Bearer 凭证向 `POST /api/assistant/turns` 发送一句 `message`，把页面上选好的对象作为独立字段传入。例如，使用 2 号自制案例种子时：
+
+```json
+{"message":"高阈值负责什么？","case_id":"demo-edge","version":1}
+```
+
+有依据时返回 `intent: "question"`、`state: "completed"`，可据 `result.citations` 中的材料编号和位置回到原版讲义。若页面已选定问答，在同一请求加上 `"intent":"question"` 即可跳过模型。**五种操作都支持显式入口。**
+
+## 自然语言配置与输入输出
+
+确认可外发的内容和费用额度后，仅在 Web 服务中配置以下环境变量，重启 Flask 生效。不要把凭据放入前端、仓库或 worker。
+
+- `ASSISTANT_API_ENDPOINT`：兼容 Chat Completions 的 HTTPS 基址，包括供应方要求的版本路径（如 `/v1`），不含 `/chat/completions`、账号或查询参数。本机回环地址可用 HTTP。
+- `ASSISTANT_API_KEY`：该服务签发的密钥。
+- `ASSISTANT_MODEL`：该服务上支持函数工具选择的模型名。
+
+省略 `intent` 时，SDK 发送[实际系统提示词 `ROUTING_PROMPT` 和工具定义](turns.py)，用户消息仅为 `message` 原文。要求模型只选一个工具，参数为 `{}`。例如，原理问题预期得到 `{"name":"ask_course","arguments":"{}"}`，不是答案。每回合最多一次模型请求，不重试、不跟随重定向。缺配置或服务不可用时返回 503 `service_unavailable`；无法判断意图时返回 400 `unsupported_intent`，应让用户明确选择操作。
+
+| intent → 工具 | 页面选择（不交给模型） | 原接口给出的证据 |
+|---|---|---|
+| `question` → `ask_course` | `case_id`、整数 `version`；可附本人所属 `class_id` | Q1 将原话作为 `question`，返回 `answer` 和带 `material_id`、`locator` 的 `citations`；无依据为 `insufficient_evidence` 和空引用 |
+| `run` → `run_algorithm` | `case_id`、`version`、`algorithm_id`、字符串 `algorithm_version`、`input_file_id`、对象 `params`；可附 `class_id` | A2 返回 `run_id` 与排队状态 |
+| `run_status` → `get_run` | `run_id` | A3 返回进度、产物或失败原因 |
+| `review` → `review_submission` | 只传选定版本的 `submission_id`、`file_id` | 任课教师须有 `grade.write`。R1 在本地静态评审，返回 `review_id`、文件、行号、规则与建议，不执行作业 |
+| `analytics` → `class_summary` | `class_id`、带时区的 `from` 和 `to`，左闭右开 | E2 先核对 `analytics.read` 与身份范围，限本班任课教师或获权管理员。返回 `as_of`、应交与已交的学生–任务对数、完成率、终态运行成功率、高频问题和成绩分档 |
+
+缺项返回 `state:"needs_input"`、`missing` 和提示，不调用目标工具。提交成功为 `submitted`，其余工具完成为 `completed`，`result` 直接使用[原接口响应](../../../../docs/interfaces.md)。`ask_course` 和 `POST /api/questions` 共用 Q1，按当前身份筛选 C1 可见材料，在指定版本内做本地文本检索。图像讲解另属 31 号：不可读的 `file_id` 返回 404，可读但尚无图像服务时返回 503。
 
 ## 从助教提交并查回实验
 
@@ -12,8 +40,6 @@
 
 2. 返回 `state:"needs_input"`、`missing:["input_file_id"]`，此时没有入队。用 `POST /api/files` 上传本人图片，将返回的 `file_id` 作为 `input_file_id` 加到**原请求**，再发送一次。收到 `state:"submitted"` 后保存 `result.run_id`。使用算法默认参数时传 `"params":{}`。
 3. 仍向 G1 发送 `{"message":"进度如何？","intent":"run_status","run_id":"实际编号"}`。`state:"completed"` 代表查询完成；看 `result.status` 区分 `queued / running / succeeded / failed`。成功后用 `GET /api/files/{file_id}` 下载 `result.outputs` 中的产物。失败时直接显示 A3 的 `result.error.message`，重查不会再次入队。
-
-显式入口不调用模型。正式宿主暂未接入自由文本分类及 Q1、R1、E2，未配置的调用返回 503。真实模型与获准数据范围在 28 号票单独验证。
 
 ## H1 服务状态
 
@@ -33,19 +59,22 @@ $env:PYTHONPATH = "backend"
 .venv/Scripts/python tools/check_layout.py
 ```
 
-固定模型只替代 SDK 的 `Model` 边界。运行[跨域测试](../../../../tests/test_experiment_runs.py)时，将 `TEST_DATABASE_URL` 指向专用 PostgreSQL 16 测试库；测试会在独立 schema 和临时文件卷运行真实算法。全程不需要模型密钥。
+域内测试替代 SDK 的 `Model`。跨域测试另用本机回环 HTTP 固定响应，验证真实 SDK 发出的请求和五个工具的返回值。将 `TEST_DATABASE_URL` 指向专用 PostgreSQL 16 测试库；测试在独立 schema 和临时文件卷运行真实算法。以下命令不需要模型密钥，不访问真实模型。
 
 ```powershell
+.venv/Scripts/python -m pytest -q tests/test_assistant_tools.py
 .venv/Scripts/python -m pytest -q tests/test_experiment_runs.py -k "assistant or health"
 ```
+
+[六回合场景](../../../../tests/test_assistant_tools.py)和[固定、真实模型分开的验收记录](../../../../.scratch/mvstudy/issues/28-all-tools.md)可供复查。重新向供应方发请求前，需重新确认额度与可发送的内容。
 
 ## 宿主装配边界
 
 `mvstudy.domains.assistant.create_assistant_blueprint` 供正式宿主注册，不能挂到匿名的 review demo：
 
 - `actor_provider`：每次请求从服务端当前登录态取得 actor；未登录返回 `None`。请求体不能设置身份。权限与资源归属由能力提供方逐次核对。
-- `tools`：按接口清单提供 `async provider(actor, **params)`，返回原接口结果。正式宿主绑定 `RUN_TOOLS`（`run_algorithm`、`get_run`）和只用于补选的 `run_catalog`。同步数据库工作在线程内使用独立会话，按回合剩余时间限制 SQL 等待并在提交前检查截止时间。
-- `model`：由获准环境构造的 Agents SDK Model；显式 intent 不需要模型。模型端点、模型名和凭证不写入源码。
+- `tools`：正式宿主绑定[五个提供方 `ASSISTANT_TOOLS`](providers.py) 和只用于补选的 `run_catalog`。同步数据库工作在线程内使用独立会话，按回合剩余时间限制 SQL 等待并在提交前检查截止时间。
+- `model`：支持注入固定的 Agents SDK Model；正式宿主仅在需要分类时用上面的环境配置建立客户端，回合结束即关闭。
 
 ## 运行与失败语义
 
@@ -55,15 +84,15 @@ $env:PYTHONPATH = "backend"
 - 模型只选择工具。对象标识、图片、算法版本和参数只取请求中的已有选择；问答内容只取用户原问题。模型补造的值不会进入提供方。未选图片返回 `needs_input` 和“请选择图片”；续答需带回已有选择。
 - SDK 工具回调只收集选择；整批选择校验通过后才调用提供方。同批完全重复只调用一次，矛盾工具或参数整批拒绝，不会产生隐藏运行。跨 HTTP 重试不承诺幂等；超时后若提供方已受理，后续需按真实运行记录核对，不应盲目再次提交。
 - 工具结果直接返回，不再经模型改写；模型自己生成的结果文本不会成为 G1 结果。SDK tracing 被关闭，避免隐式发送调用内容。
-- 每次实际调用产生一条 `tool.finished`，追问不计。查到一次失败的运行仍是成功查询；算法终态只由 3 号写 `run.finished`。只有授权成功的结果才关联运行编号；入队成功时另带已验证的案例版本和可选班级。不写正文、源码、图片、模型输入或参数。
+- 每次实际调用产生一条 `tool.finished`，追问不计。查到一次失败的运行仍是成功查询；算法终态只由 3 号写 `run.finished`。提问只由 Q1 写一次 `question.answered`，工具事件不计入高频问题。只有授权成功的结果才关联运行编号；入队成功时另带已验证的案例版本和可选班级。不写正文、源码、图片、模型输入或参数。
 - A2 入队和 `pending_tool_events` 同事务提交。每次实际调用结束后，在回合剩余时间内尝试投递最多 100 条（补发预算上限 1 秒）。成功即移除待发项，超时或失败保留原编号和发生时间，下次调用自动补发。恢复后可查询一次本人运行触发补发，无需重新提交。退回 0010 前应先补发所有待发事件，再暂停新请求；有积压时迁移拒绝降级。
 - H1 探测和 E1 补发异常在服务端记录异常类型、可用的 SQLSTATE 及相关事件编号，不记录异常正文、连接串或查询参数。
 
 ## 自由文本的披露边界
 
-- 分类模型只收到通过本地边界检查的 `message`，不收到整个请求、结构化 `params`、对象编号或文件上下文；工具返回值不会再次送模型。Q1 收到同一个原问题与其契约允许的已选上下文，资源权限仍由 Q1 验证。
+- 模型接收的是 `message` 原文。请把对象编号放在独立字段里，正文不要写入账号、编号、源码或其他未获准外发的信息。结构化字段、文件和工具结果留在本地。
 - 中英文教学问题、括号、引号、冒号、空行、多句及公式保持原样；例如 `Explain Canny (edge detection)`、`What is a shell command?`、`y = x + 1`。提及函数、代码或脚本的原理讨论不会仅因术语被拒绝。句子整体交模型，未压缩成关键词。
-- `source/before/after` 源材料通道始终在模型及 Q1 之前拒绝。对误粘贴到 message 的材料，逐行识别围栏、差异头、Python 语句/调用、残缺声明及典型 JavaScript 声明；带说明前缀的材料也提示本地评审。明确要求执行脚本或命令的请求返回 `unsupported_intent`，不因模型选择白名单运行而放行。显式 intent 遵守同一检查。
-- 本地识别用于减少误粘贴，不是任意语言/伪装文本 DLP，也不是外发授权：公式与程序表达式存在重叠。28 号接入须先取得模型服务及输入数据的外发许可，正式宿主只装配获准模型与提供方；不能用“通过识别”替代授权。源码与差异仍应由本地评审入口收取。
+- `source/before/after` 源材料通道始终在模型及 Q1 之前拒绝。对误粘贴到 message 的材料，逐行识别围栏、差异头、Python 语句/调用、残缺声明及常见的 C、Java、JavaScript 声明；带说明前缀的材料也提示本地评审。明确要求执行脚本或命令的请求返回 `unsupported_intent`，不因模型选择白名单运行而放行。显式 intent 遵守同一检查。
+- 本地识别只能减少误粘贴，无法区分所有公式和程序表达式。没有外发许可时使用显式操作；源码与差异始终走 7 号本地评审入口。
 
 固定模型回归通过 G1 和真实 SDK Runner，覆盖矛盾批次零调用、重复选择只提交一次、模型捏造对象、源码/脚本零外发、普通教学问题、超时取消和逐请求身份。

@@ -279,6 +279,9 @@ def test_model_cannot_supply_an_unselected_image_or_other_objects():
     "请评审：if x", "--- private.py\n+++ changed.py", "print('secret'",
     "private = secret", "for item in secrets", "if private", "throw secret", "return secret",
     "请评审：private.main()", "Please review:\nconst secret = 1;",
+    "请评审：#include <private.h>\nint main(void) { return 0; }",
+    "请评审：public class PrivateLab { private int key = 1; }",
+    "请评审：int threshold = 12;", "System.out.println(privateValue);",
 ])
 @pytest.mark.parametrize("intent", [None, "question"])
 def test_code_like_messages_stay_local_before_model_or_question_tool(message, intent):

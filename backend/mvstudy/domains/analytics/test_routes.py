@@ -11,7 +11,7 @@ from .routes import _actor, create_analytics_demo
 FROM = "2026-11-16T00:00:00+08:00"
 TO = "2026-11-23T00:00:00+08:00"
 
-TEACHER_C1 = {"user_id": "t1", "role_id": "teacher", "permissions": [],
+TEACHER_C1 = {"user_id": "t1", "role_id": "teacher", "permissions": ["analytics.read"],
               "classes": [{"class_id": "c1", "relation": "teacher"}]}
 STUDENT = {"user_id": "u1", "role_id": "student", "permissions": [],
            "classes": [{"class_id": "c1", "relation": "student"}]}
@@ -62,7 +62,7 @@ class AnalyticsRoutesTest(unittest.TestCase):
         self.assertEqual(self.e2(actor=ADMIN_LIMITED).status_code, 403)
         self.assertEqual(self.e2("c2", actor=TEACHER_C1).status_code, 404)
         self.assertEqual(self.e2(actor={}).status_code, 401)
-        self.assertEqual(self.client.get(f"/api/classes/c1/analytics",
+        self.assertEqual(self.client.get("/api/classes/c1/analytics",
                                          query_string={"from": FROM, "to": TO}).status_code, 401)
         self.assertEqual(self.e2(actor=ADMIN_FULL).status_code, 200)
 
@@ -87,6 +87,8 @@ class AnalyticsRoutesTest(unittest.TestCase):
 
     def test_e3_permission_and_range(self):
         url = "/api/classes/c1/weekly-report"
+        self.assertEqual(self.client.post(url, json={"from": FROM, "to": TO},
+                                          headers=head({**TEACHER_C1, "permissions": []})).status_code, 403)
         self.assertEqual(self.client.post(url, json={"from": FROM, "to": TO}, headers=head(STUDENT)).status_code, 403)
         self.assertEqual(self.client.post(url, json={"from": TO, "to": FROM}, headers=head(TEACHER_C1)).status_code, 400)
         self.assertEqual(self.client.post(url, data="not json", headers=head(TEACHER_C1)).status_code, 400)

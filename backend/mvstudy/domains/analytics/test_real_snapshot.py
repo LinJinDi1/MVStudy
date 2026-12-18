@@ -29,7 +29,7 @@ TO = "2026-11-23T00:00:00+08:00"
 # 区间外的时间，用于验证过滤
 OUTSIDE = "2026-12-01T10:00:00+08:00"
 
-TEACHER_C1 = {"user_id": "t1", "role_id": "teacher", "permissions": [],
+TEACHER_C1 = {"user_id": "t1", "role_id": "teacher", "permissions": ["analytics.read"],
               "classes": [{"class_id": "c1", "relation": "teacher"}]}
 ADMIN_FULL = {"user_id": "a1", "role_id": "admin", "permissions": ["analytics.read"]}
 STUDENT = {"user_id": "u1", "role_id": "student", "permissions": [],

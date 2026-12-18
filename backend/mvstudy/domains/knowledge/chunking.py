@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import ast      #能读懂代码结构，认出这个def是函数，那个class是类
-import json
+
+from mvstudy.domains.cases import parse_material
 
 from .models import Chunk, Material
 
@@ -80,28 +81,6 @@ def _chunk_code(material: Material) -> list[Chunk]:
     return chunks
 
 
-def _chunk_notebook(material: Material) -> list[Chunk]:
-    """notebook：按 cells 顺序切，每段标上单元格序号。"""
-    try:
-        data = json.loads(material.content)
-    except (ValueError, TypeError):
-        return [_make(material, 0, "单元格[0]", material.content)] if material.content.strip() else []
-    cells = data.get("cells", []) if isinstance(data, dict) else []
-    chunks: list[Chunk] = []
-    for index, cell in enumerate(cells):
-        if not isinstance(cell, dict):
-            continue
-        source = cell.get("source", "")
-        if isinstance(source, list):
-            source = "".join(str(part) for part in source)
-        text = str(source).strip()
-        if not text:
-            continue
-        cell_type = cell.get("cell_type", "cell")
-        chunks.append(_make(material, len(chunks), f"单元格[{index}] {cell_type}", text))
-    return chunks
-
-
 def _chunk_paragraphs(material: Material) -> list[Chunk]:
     """习题、答案等：按空行切成段。"""
     chunks: list[Chunk] = []
@@ -116,8 +95,16 @@ def chunk_material(material: Material) -> list[Chunk]:
     """按材料类型分派到对应的切分器。"""
     if material.kind == "lecture":
         return _chunk_lecture(material)
-    if material.kind == "code":
+    if material.kind in ("code", "notebook"):
+        # 沿用 C1 的原始单元格序号、截断边界和输出过滤。
+        media = "application/x-ipynb+json" if material.kind == "notebook" else "text/plain"
+        data = parse_material(material.content.encode("utf-8"), "code", media)
+        if not data["available"]:
+            return []
+        if data["format"] == "notebook":
+            return [
+                _make(material, cell["index"], f"单元格[{cell['index']}] {cell['kind']}", cell["source"])
+                for cell in data["cells"] if cell["source"].strip()
+            ]
         return _chunk_code(material)
-    if material.kind == "notebook":
-        return _chunk_notebook(material)
     return _chunk_paragraphs(material)

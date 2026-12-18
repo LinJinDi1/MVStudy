@@ -1,4 +1,5 @@
 """Authenticated reviews. The caller owns the database transaction."""
+import re
 from datetime import timezone
 from uuid import uuid4
 
@@ -16,6 +17,10 @@ class ReviewNotFound(Exception):
 
 class InvalidReviewSource(ValueError):
     """The selected attachment has no reviewable text."""
+
+
+def valid_ids(*values):
+    return all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in values)
 
 
 def _require_teacher(actor: dict) -> None:
@@ -55,6 +60,8 @@ def review_paste(session: Session, actor: dict, source: str, language: str) -> d
 
 
 def review_submission(session: Session, actor: dict, submission_id: str, file_id: str) -> dict:
+    if not valid_ids(submission_id, file_id):
+        raise InvalidReviewSource("请提供有效的提交编号和文件编号。")
     _require_teacher(actor)
     snapshot = read_submission_text(session, actor, submission_id, file_id)
     if not snapshot["source"].strip():

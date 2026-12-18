@@ -9,7 +9,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from mvstudy.domains.submissions import SubmissionError
 
 from .diff_service import compare_submission, compare_text, is_text_pair
-from .saved_reviews import InvalidReviewSource, ReviewNotFound, get_review, review_paste, review_submission
+from .saved_reviews import InvalidReviewSource, ReviewNotFound, get_review, review_paste, review_submission, valid_ids
 from .routes import _error, _validate_paste
 
 private_review_api = Blueprint("private_review", __name__, url_prefix="/api")
@@ -53,10 +53,6 @@ def _invalid_source(exc):
     return _error("invalid_source", str(exc), 400)
 
 
-def _valid_ids(body):
-    return all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in body.values())
-
-
 @private_review_api.post("/reviews")
 def create_private_review():
     actor = g.current_actor
@@ -68,8 +64,6 @@ def create_private_review():
 
     with current_app.extensions["session_factory"].begin() as session:
         if set(body) == {"submission_id", "file_id"}:
-            if not _valid_ids(body):
-                return _error("invalid_source", "请提供有效的提交编号和文件编号。", 400)
             payload = review_submission(session, actor, body["submission_id"], body["file_id"])
         elif body.keys() <= {"source", "language"}:
             parsed, error = _validate_paste(body)
@@ -105,7 +99,7 @@ def compare_reviews():
     ids = {"submission_id", "file_id"}
     if is_text_pair(body):
         payload = compare_text(**body)
-    elif set(body) in (ids, ids | {"reference_file_id"}) and _valid_ids(body):
+    elif set(body) in (ids, ids | {"reference_file_id"}) and valid_ids(*body.values()):
         with current_app.extensions["session_factory"]() as session:
             payload = compare_submission(session, actor, **body)
     else:

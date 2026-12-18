@@ -7,6 +7,7 @@
 
 from .bindings import case_version_exists, is_algorithm_bound, list_algorithm_bindings
 from .catalog import list_cases, read_case, read_material
+from .content import parse_material
 from .errors import CatalogError
 from .models import Case, CaseAlgorithm, CaseVersion, Material
 
@@ -20,6 +21,7 @@ __all__ = [
     "is_algorithm_bound",
     "list_algorithm_bindings",
     "list_cases",
+    "parse_material",
     "read_case",
     "read_material",
 ]
