@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable
 
 from .retrieval import STAFF_ROLES
@@ -98,15 +99,64 @@ class UnderstandingRecord:
     missing: list[str] = field(default_factory=list)
 
 
+# 已落库的真实图片样本（项目组下载，位于受控存储 var/files/samples）。
+# 键 = (case_id, kind)；值 = 相对仓库根的路径。COCO / 训练曲线仍只有来源链接。
+LOCAL_SAMPLES: dict[tuple[str, str], str] = {
+    ("mv-01-lenet-mnist", PLAIN_IMAGE):
+        "backend/mvstudy/domains/knowledge/data/samples/mnist_train_0_label5.png",
+}
+
+
+def local_image_path(material: ImageMaterial):
+    """若该材料已有本地真实样本，返回其 Path，否则 None。"""
+    key = (material.case_id, material.kind)
+    rel = LOCAL_SAMPLES.get(key)
+    if not rel or not material.has_local_file:
+        return None
+    repo_root = Path(__file__).resolve().parents[4]
+    path = repo_root / rel
+    return path if path.exists() else None
+
+
+def _mark_local_samples():
+    """启动时把已落库的条目标记为 has_local_file=True。"""
+    repo_root = Path(__file__).resolve().parents[4]
+    updated = []
+    for m in IMAGE_MATERIALS:
+        if (m.case_id, m.kind) in LOCAL_SAMPLES:
+            if (repo_root / LOCAL_SAMPLES[(m.case_id, m.kind)]).exists():
+                updated.append(ImageMaterial(
+                    kind=m.kind, case_id=m.case_id, version=m.version,
+                    title=m.title, source=m.source, url=m.url, license=m.license,
+                    visibility=m.visibility, ledger_status=m.ledger_status,
+                    has_local_file=True,
+                ))
+            else:
+                updated.append(m)
+        else:
+            updated.append(m)
+    return tuple(updated)
+
+
+IMAGE_MATERIALS = _mark_local_samples()
+
+
 def _default_vision_adapter(image_bytes, question, actor):
-    """默认适配器：没有获准模型与图片本体，无法看图，返回缺件原因。"""
+    """默认适配器：没有获准视觉模型，无法看图回答，如实返回缺件原因。
+
+    图片本体可能已有（如落库的 MNIST 样本），但缺模型这一项始终存在；
+    missing 按实际传入的 image_bytes 动态判断，不再谎称图片一定缺失。
+    """
     return {
         "status": "insufficient_evidence",
         "answer": "",
         "basis": "",
         "model_id": None,
         "model_license": None,
-        "missing": ["local_image_file", "authorized_vision_model", "model_license"],
+        "missing": (
+            ([] if image_bytes is not None else ["local_image_file"])
+            + ["authorized_vision_model", "model_license"]
+        ),
     }
 
 
@@ -136,7 +186,12 @@ def understand(
 
     material = candidates[0]
     adapter = vision_adapter or _default_vision_adapter
-    result = adapter(None, question, actor)
+    # 若已落库真实样本，读出图片字节交给适配器；否则传 None，由缺件逻辑处理。
+    image_bytes = None
+    local_path = local_image_path(material)
+    if local_path is not None:
+        image_bytes = local_path.read_bytes()
+    result = adapter(image_bytes, question, actor)
     return UnderstandingRecord(
         kind=kind, material=material, actor=actor, question=question,
         status=result["status"], answer=result.get("answer", ""),

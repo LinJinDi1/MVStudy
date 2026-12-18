@@ -51,7 +51,7 @@ class ImageUnderstandingTest(unittest.TestCase):
         finally:
             iu.IMAGE_MATERIALS = original
 
-    def test_无真实输入与获准模型时如实返回缺件(self):
+    def test_无获准模型时如实返回缺件(self):
         for kind, case_id in (
             (PLAIN_IMAGE, "mv-01-lenet-mnist"),
             (ANNOTATED, "mv-06-maskrcnn-coco"),
@@ -60,9 +60,26 @@ class ImageUnderstandingTest(unittest.TestCase):
             rec = understand(kind, "这张图在讲什么", STUDENT, case_id)
             self.assertEqual(rec.status, "insufficient_evidence")
             self.assertEqual(rec.answer, "")
-            self.assertIn("local_image_file", rec.missing)
             self.assertIn("authorized_vision_model", rec.missing)
+            self.assertIn("model_license", rec.missing)
             self.assertIsNone(rec.model_id)
+
+    def test_本地已有图片时不谎称图片缺件(self):
+        """MNIST 样本已落库：缺的是获准模型，不是图片本体。"""
+        from mvstudy.domains.knowledge.image_understanding import local_image_path
+        rec = understand(PLAIN_IMAGE, "图中是什么", STUDENT, "mv-01-lenet-mnist")
+        mnist = next(m for m in IMAGE_MATERIALS
+                     if m.case_id == "mv-01-lenet-mnist" and m.kind == PLAIN_IMAGE)
+        self.assertTrue(mnist.has_local_file)
+        self.assertIsNotNone(local_image_path(mnist))
+        self.assertNotIn("local_image_file", rec.missing)
+        self.assertIn("authorized_vision_model", rec.missing)
+
+    def test_未落库的标注图仍如实报图片缺件(self):
+        """COCO 标注图只有来源链接、无本地文件，应同时报图片与模型缺件。"""
+        rec = understand(ANNOTATED, "图中是什么", STUDENT, "mv-06-maskrcnn-coco")
+        self.assertIn("local_image_file", rec.missing)
+        self.assertIn("authorized_vision_model", rec.missing)
 
     def test_接入获准适配器后能形成完整留痕(self):
         def fake_vision(image_bytes, question, actor):
