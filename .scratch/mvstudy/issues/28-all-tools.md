@@ -41,3 +41,11 @@
 | 请统计这个班的作业完成率和高频问题。 | `class_summary` | 4 人应交、1 人提交，完成率 0.25，运行成功率 1，提问计 1 次 |
 
 模型只做路由。课件、图片、作业、账号、业务编号与工具结果均留在本机；Q1 沿用本地文本检索。额度已用完，重做真实调用需另行授权。语义检索质量、图像讲解和目标机部署分别由 31、33 号验收。
+
+### 集成审查与修复
+
+按 `git diff 7f50b78...0d5d346` 独立审查全部 43 个文件，包含其间合入的 22、26 号变更。以下修复只在本地回归，未再调用真实模型。
+
+- **Standards：2 项中等。** `4d5eedd` 让 E2 通过提供方公开用例在数据库中限定班级、任务和提交范围，不再先取其他班级的名单、提交及成绩。原 SQLite 手建表测试改为[正式宿主与迁移后的 PostgreSQL](../../../tests/test_analytics_snapshot.py)。
+- **Spec：3 项中等。** `4d5eedd` 排除普通作业，统一汇总、周趋势与重交版本的截止时间。混入普通作业、恰好截止和逾期的提交时，原先汇总为 4/5，修复后 G1、E2、E3 均为 2/4。`381f164` 让 C1 与 Q1 按真实格式识别 notebook，损坏时不引用原文或输出。文件卷缺件时 Q1、G1 返回 503，不写虚假的无依据事件。
+- **离线复测：** `python -m pytest -q backend/mvstudy/domains/knowledge backend/mvstudy/domains/cases tests/test_cases_catalog.py` 通过 100 项；`python -m pytest -q tests/test_assistant_tools.py tests/test_analytics_snapshot.py backend/mvstudy/domains/analytics backend/mvstudy/domains/teaching tests/test_task09_submissions.py` 通过 53 项，含同一六回合固定响应场景。相关 29 个文件的 mypy、pyflakes 及仓库目录检查通过。

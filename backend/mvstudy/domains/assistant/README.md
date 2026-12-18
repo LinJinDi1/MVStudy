@@ -24,9 +24,11 @@
 | `run` → `run_algorithm` | `case_id`、`version`、`algorithm_id`、字符串 `algorithm_version`、`input_file_id`、对象 `params`；可附 `class_id` | A2 返回 `run_id` 与排队状态 |
 | `run_status` → `get_run` | `run_id` | A3 返回进度、产物或失败原因 |
 | `review` → `review_submission` | 只传选定版本的 `submission_id`、`file_id` | 任课教师须有 `grade.write`。R1 在本地静态评审，返回 `review_id`、文件、行号、规则与建议，不执行作业 |
-| `analytics` → `class_summary` | `class_id`、带时区的 `from` 和 `to`，左闭右开 | E2 先核对 `analytics.read` 与身份范围，限本班任课教师或获权管理员。返回 `as_of`、应交与已交的学生–任务对数、完成率、终态运行成功率、高频问题和成绩分档 |
+| `analytics` → `class_summary` | `class_id`、带时区的 `from` 和 `to`，左闭右开 | E2 先核对 `analytics.read` 与身份范围，限本班任课教师或获权管理员。返回 `as_of`、实验应交与已交的学生–任务对数、完成率、终态运行成功率、高频问题和成绩分档 |
 
 缺项返回 `state:"needs_input"`、`missing` 和提示，不调用目标工具。提交成功为 `submitted`，其余工具完成为 `completed`，`result` 直接使用[原接口响应](../../../../docs/interfaces.md)。`ask_course` 和 `POST /api/questions` 共用 Q1，按当前身份筛选 C1 可见材料，在指定版本内做本地文本检索。图像讲解另属 31 号：不可读的 `file_id` 返回 404，可读但尚无图像服务时返回 503。
+
+Q1 只引用 notebook 的单元格源码，不引用执行输出。损坏的 notebook 或无法解码的材料不参与检索；已登记文件在私有卷中丢失时返回 503，不能据此断言课程没有相关依据。
 
 ## 从助教提交并查回实验
 
@@ -62,7 +64,7 @@ $env:PYTHONPATH = "backend"
 域内测试替代 SDK 的 `Model`。跨域测试另用本机回环 HTTP 固定响应，验证真实 SDK 发出的请求和五个工具的返回值。将 `TEST_DATABASE_URL` 指向专用 PostgreSQL 16 测试库；测试在独立 schema 和临时文件卷运行真实算法。以下命令不需要模型密钥，不访问真实模型。
 
 ```powershell
-.venv/Scripts/python -m pytest -q tests/test_assistant_tools.py
+.venv/Scripts/python -m pytest -q tests/test_assistant_tools.py tests/test_analytics_snapshot.py
 .venv/Scripts/python -m pytest -q tests/test_experiment_runs.py -k "assistant or health"
 ```
 

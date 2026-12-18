@@ -99,4 +99,6 @@ S1 的 code/archive/image 对应源码、代码包、截图。9 号保存提交�
 | E2 GET /classes/{class_id}/analytics | 具备 analytics.read 的任课教师（限所教班级）或获权管理员；1/6/7/8 使用。from、to 为带时区的区间端点 | {class_id:"c1",as_of:"2026-11-21T10:00:00Z",submitted_pairs:2,assigned_pairs:4,completion_rate:0.5,run_success_rate:null,top_topics:[{topic:"阈值",count:2}],weekly:[{week:"2026-11-16",submitted_pairs:2,assigned_pairs:4}],scores:[{band:"90–100",count:1}]} | 400 invalid_range；403 forbidden；404 not_found |
 | E3 POST /classes/{class_id}/weekly-report | 同 E2 权限，{from,to} 指定周区间，按同一统计快照生成 | {class_id:"c1",from:"2026-11-16T00:00:00+08:00",to:"2026-11-23T00:00:00+08:00",as_of:"…",summary:"4 个应交名额中已有 2 个提交。",suggestions:["课堂再演示双阈值效果"],metrics:〈E2 响应〉} | 404 not_found；400 invalid_range |
 
+E2、E3 和 G1 班级统计使用[同一口径](task-08-spec.md#implementation-decisions)：只统计 `[from,to)` 内发布的实验任务，按发布时应交名单计数；只计 `min(to,as_of)` 之前的提交，同一学生对同一任务重交只算一次。
+
 E1 单一生产方：3 号 run.finished（succeeded/failed，带 run_id）；4 号 assignment.published / grade.saved（published/graded，带 assignment_id，评分另带 submission_id）；5 号 question.answered（answered/insufficient_evidence，可带 topic）；6 号 tool.finished（succeeded/failed，仅统计工具调用，附已有运行编号）；9 号 submission.created（submitted，带 assignment_id、submission_id）。同一条提问经过 Agent 和 RAG 时，高频问题只数 5 号事件。提交、成绩以业务事务为准，事件发送失败使用原 event_id 补发。
