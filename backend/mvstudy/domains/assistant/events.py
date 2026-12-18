@@ -29,7 +29,7 @@ def stage_event(session: Session, tool: str, actor: dict, params: dict, result: 
         "occurred_at": datetime.now(timezone.utc).isoformat(),
         "user_id": actor["user_id"], "tool": tool,
         "status": "succeeded" if result is not None else "failed",
-        "run_id": result["run_id"] if result is not None else None,
+        "run_id": result.get("run_id") if result is not None else None,
     }
     if result is not None and tool == "run_algorithm":
         event.update({key: params.get(key) for key in ("case_id", "version", "class_id")})

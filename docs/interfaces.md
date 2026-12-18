@@ -81,7 +81,7 @@ S1 的 code/archive/image 对应源码、代码包、截图。9 号保存提交�
 | G1 POST /assistant/turns | 6 提供给师⑨、独⑦及自由对话；{message:"运行边缘检测",case_id:"edge-case",version:1}，按需附 input_file_id/algorithm_id/algorithm_version/params 或 run_id、submission_id/file_id、class_id/from/to；显式入口可传 intent | {intent:"run",state:"submitted",result:{run_id:"r1",status:"queued"}}；缺图为 {intent:"run",state:"needs_input",missing:["input_file_id"],message:"请选择图片"} | 400 unsupported_intent；404 not_found；503 service_unavailable |
 | H1 GET /health；GET /admin/health | 6 汇总，1 号首页读；前者仅存活，后者需管理员角色及 admin.health 权限 | {status:"ok"}；管理员另有 services:[{name:"database",status:"ok"},{name:"runner",status:"ok"}]；调度器离线或探测异常时整体为 degraded | 403 forbidden（详细状态）；503 service_unavailable（未就绪，status:"down"） |
 
-**6 号工具映射：** ask_course(question,case_id,version) → Q1；run_algorithm(case_id,version,algorithm_id,algorithm_version,input_file_id,params) → A2；get_run(run_id) → A3；review_submission(submission_id,file_id) → R1；class_summary(class_id,from,to) → E2。actor 由服务端传递。G1 的 intent 为 question/run/run_status/review/analytics；除提交和追问外 state=completed，result 直接使用目标接口响应。续答时客户端带回已有选择和补齐字段。粘贴源码及源码差异直接走 7 号本地入口；自然语言评审仅传授权文件标识。H1 在平台网关汇总，原型探针留在 7 号服务内部。
+**[6 号工具映射与自然语言输入输出](../backend/mvstudy/domains/assistant/README.md)：** ask_course(question,case_id,version) → Q1；run_algorithm(case_id,version,algorithm_id,algorithm_version,input_file_id,params) → A2；get_run(run_id) → A3；review_submission(submission_id,file_id) → R1；class_summary(class_id,from,to) → E2。actor 由服务端传递。G1 的 intent 为 question/run/run_status/review/analytics；除提交和追问外 state=completed，result 直接使用目标接口响应。续答时客户端带回已有选择和补齐字段。粘贴源码及源码差异直接走 7 号本地入口；自然语言评审仅传授权文件标识。H1 在平台网关汇总，原型探针留在 7 号服务内部。
 
 ### 代码静态评审｜7 号提供
 | 键 · 方法/路径 | 调用方、权限与输入 | 成功示例 | 失败示例 |
@@ -96,7 +96,9 @@ S1 的 code/archive/image 对应源码、代码包、截图。9 号保存提交�
 | 键 · 方法/路径 | 调用方、权限与输入 | 成功示例 | 失败示例 |
 |---|---|---|---|
 | E1 服务函数 record_event(event)，仅服务内部 | 3/4/5/6/9；必填 event_id/type/occurred_at/user_id/status，关联字段按字典；class_id 从已验证业务上下文取 | {event_id:"e1",inserted:true}；同编号同内容重试 inserted:false | 400 invalid_event；409 event_conflict（同编号内容不同） |
-| E2 GET /classes/{class_id}/analytics | 授权教师/获数据权限管理员；1/7/8 使用。from、to 为区间端点 | {class_id:"c1",as_of:"2026-11-21T10:00:00Z",submitted_pairs:2,assigned_pairs:4,completion_rate:0.5,run_success_rate:null,top_topics:[{topic:"阈值",count:2}],weekly:[{week:"2026-11-16",submitted_pairs:2,assigned_pairs:4}],scores:[{band:"90–100",count:1}]} | 400 invalid_range；404 not_found |
+| E2 GET /classes/{class_id}/analytics | 具备 analytics.read 的任课教师（限所教班级）或获权管理员；1/6/7/8 使用。from、to 为带时区的区间端点 | {class_id:"c1",as_of:"2026-11-21T10:00:00Z",submitted_pairs:2,assigned_pairs:4,completion_rate:0.5,run_success_rate:null,top_topics:[{topic:"阈值",count:2}],weekly:[{week:"2026-11-16",submitted_pairs:2,assigned_pairs:4}],scores:[{band:"90–100",count:1}]} | 400 invalid_range；403 forbidden；404 not_found |
 | E3 POST /classes/{class_id}/weekly-report | 同 E2 权限，{from,to} 指定周区间，按同一统计快照生成 | {class_id:"c1",from:"2026-11-16T00:00:00+08:00",to:"2026-11-23T00:00:00+08:00",as_of:"…",summary:"4 个应交名额中已有 2 个提交。",suggestions:["课堂再演示双阈值效果"],metrics:〈E2 响应〉} | 404 not_found；400 invalid_range |
+
+E2、E3 和 G1 班级统计使用[同一口径](task-08-spec.md#implementation-decisions)：只统计 `[from,to)` 内发布的实验任务，按发布时应交名单计数；只计 `min(to,as_of)` 之前的提交，同一学生对同一任务重交只算一次。
 
 E1 单一生产方：3 号 run.finished（succeeded/failed，带 run_id）；4 号 assignment.published / grade.saved（published/graded，带 assignment_id，评分另带 submission_id）；5 号 question.answered（answered/insufficient_evidence，可带 topic）；6 号 tool.finished（succeeded/failed，仅统计工具调用，附已有运行编号）；9 号 submission.created（submitted，带 assignment_id、submission_id）。同一条提问经过 Agent 和 RAG 时，高频问题只数 5 号事件。提交、成绩以业务事务为准，事件发送失败使用原 event_id 补发。

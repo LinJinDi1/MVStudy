@@ -11,10 +11,14 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import ClassMember, User
+from .models import ClassMember, SchoolClass, User
 
 MANAGE_PERMISSION = "admin.users"
 TEACHER_RELATIONS = {"teacher"}
+
+
+def class_exists(session: Session, class_id: str) -> bool:
+    return session.get(SchoolClass, class_id) is not None
 
 
 def _can_read(session: Session, actor: dict[str, Any], class_id: str) -> bool:

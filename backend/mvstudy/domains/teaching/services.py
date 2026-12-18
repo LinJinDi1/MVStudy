@@ -2,7 +2,7 @@
 from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
-from sqlalchemy import select
+from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 from ..platform import ClassMember
 from .models import Assignment, AssignmentRecipient, Grade
@@ -12,7 +12,7 @@ from ..analytics import record_event
 import uuid
 
 # 模块级字典，暂存事件（等 8 号接入真实数据库后替换）
-_EVENT_STORE = {}
+_EVENT_STORE: dict[str, dict] = {}
 
 class TeachingError(Exception):
     def __init__(self, code: str, message: str, status: int):
@@ -94,6 +94,22 @@ def create_assignment(session: Session, actor: dict, body: dict) -> dict: #发�
         session.rollback()
         raise TeachingError("server_error", f"发布失败: {str(e)}", 500)
 
+def experiment_recipients(session: Session, class_id: str, start: datetime, end: datetime):
+    """E2 已授权班级在区间内发布实验时的应交名单。"""
+    query = (
+        select(Assignment.assignment_id, Assignment.published_at, AssignmentRecipient.student_id)
+        .join(AssignmentRecipient)
+        .where(Assignment.class_id == class_id, Assignment.kind == "experiment",
+               Assignment.published_at >= start, Assignment.published_at < end)
+    )
+    return session.execute(query).mappings().all()
+
+
+def submission_scores(session: Session, submission_ids: set[str]):
+    query = select(Grade.submission_id, Grade.score).where(Grade.submission_id.in_(submission_ids))
+    return session.execute(query).mappings().all()
+
+
 def get_gradebook(session: Session, actor: dict, assignment_id: str) -> dict:
     _require_teacher(actor)
     assign = session.get(Assignment, assignment_id)
@@ -110,7 +126,7 @@ def get_gradebook(session: Session, actor: dict, assignment_id: str) -> dict:
         raise TeachingError(error.code, str(error), error.status) from error
 
     latest = {row["student_id"]: row for row in submissions}
-    items = []
+    items: list[dict] = []
 
     for recipient in recipients:
         latest_sub = latest.get(recipient.student_id)
@@ -141,7 +157,7 @@ def _visible_assignments(actor):
         return query.where(Assignment.teacher_id == actor["user_id"])
     if role == "student" and "submission.write" in actor["permissions"]:
         return query.join(AssignmentRecipient).where(AssignmentRecipient.student_id == actor["user_id"])
-    return query.where(False)
+    return query.where(false())
 
 
 def list_assignments(session: Session, actor: dict) -> list:

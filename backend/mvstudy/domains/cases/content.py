@@ -36,7 +36,7 @@ def split_markdown(text: str) -> list[dict]:
     """
 
     sections: list[dict] = []
-    current = {"locator": "开头", "level": 0, "lines": []}
+    current: dict = {"locator": "开头", "level": 0, "lines": []}
     for line in text.splitlines():
         stripped = line.lstrip()
         if stripped.startswith("#"):
@@ -105,7 +105,8 @@ def parse_notebook(raw: bytes) -> dict:
             }
         )
 
-    kernel = payload.get("metadata", {}).get("kernelspec", {})
+    metadata = payload.get("metadata")
+    kernel = metadata.get("kernelspec") if isinstance(metadata, dict) else None
     if not isinstance(kernel, dict):
         kernel = {}
     return {
@@ -131,14 +132,14 @@ def parse_material(raw: bytes | None, kind: str, media_type: str) -> dict:
         kind == "code" and _looks_like_notebook(raw)
     )
     try:
+        if is_notebook:
+            return {"available": True, "format": "notebook", **parse_notebook(raw)}
         if kind == "lecture" or media_type.startswith(MARKDOWN_TYPE):
             return {
                 "available": True,
                 "format": "markdown",
                 "sections": split_markdown(raw.decode("utf-8")),
             }
-        if is_notebook:
-            return {"available": True, "format": "notebook", **parse_notebook(raw)}
         if media_type.startswith("text/"):
             return {"available": True, "format": "text", "text": raw.decode("utf-8")}
     except (ContentError, UnicodeDecodeError) as error:

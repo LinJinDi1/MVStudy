@@ -41,6 +41,14 @@ def _ratio(numerator: int, denominator: int) -> float | None:
     return None if denominator == 0 else numerator / denominator
 
 
+def _submitted_pairs(submissions, end, as_of):
+    cutoff = min(_parse(end), _parse(as_of))
+    return {
+        (s["student_id"], s["assignment_id"])
+        for s in submissions if _parse(s["submitted_at"]) < cutoff
+    }
+
+
 def completion_rate(
     assignment_recipients: Iterable[dict[str, Any]],
     submissions: Iterable[dict[str, Any]],
@@ -55,17 +63,12 @@ def completion_rate(
     - 分子：同一(学生,任务)只算一次；取 min(to, as_of) 之前的提交。
     - 一人重交、一人交多次都只计一个学生-任务对。
     """
-    cutoff = min(_parse(end), _parse(as_of))
     recipients = {
         (r["student_id"], r["assignment_id"])
         for r in assignment_recipients
         if _in_range(r["published_at"], start, end)
     }
-    submitted = {
-        (s["student_id"], s["assignment_id"])
-        for s in submissions
-        if _parse(s["submitted_at"]) <= cutoff
-    }
+    submitted = _submitted_pairs(submissions, end, as_of)
     submitted_pairs = len(recipients & submitted)
     assigned_pairs = len(recipients)
     return {
@@ -102,15 +105,14 @@ def weekly_trend(
     *,
     start: str | datetime,
     end: str | datetime,
+    as_of: str | datetime | None = None,
 ) -> list[dict[str, Any]]:
     """按周一分周的完成趋势，每周给出该周应交/已交的累加快照。"""
-    recipients = list(assignment_recipients)
-    submits = list(submissions)
     buckets: dict[str, set[tuple[str, str]]] = defaultdict(set)
-    for r in recipients:
+    for r in assignment_recipients:
         if _in_range(r["published_at"], start, end):
             buckets[_week_key(r["published_at"])].add((r["student_id"], r["assignment_id"]))
-    submitted_pairs = {(s["student_id"], s["assignment_id"]) for s in submits}
+    submitted_pairs = _submitted_pairs(submissions, end, as_of or end)
     result = []
     running_assigned: set[tuple[str, str]] = set()
     running_submitted: set[tuple[str, str]] = set()
@@ -136,7 +138,7 @@ def score_distribution(
         key = (s["student_id"], s["assignment_id"])
         if key not in latest or s["revision"] > latest[key][0]:
             latest[key] = (s["revision"], s["submission_id"])
-    counts = Counter()
+    counts: Counter[str] = Counter()
     for _key, (_revision, submission_id) in latest.items():
         score = grade_by_submission.get(submission_id)
         if score is None:  # 未批不计入分布
@@ -170,7 +172,7 @@ def build_analytics(
         **completion,
         "run_success_rate": run_success_rate(runs),
         "top_topics": top_topics(events),
-        "weekly": weekly_trend(recipients, submissions, start=start, end=end),
+        "weekly": weekly_trend(recipients, submissions, start=start, end=end, as_of=as_of),
         "scores": score_distribution(submissions, grades),
     }
 

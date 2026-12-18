@@ -38,6 +38,9 @@ def load_config() -> dict:
         "MAX_FILE_BYTES": max_file_bytes,
         "MAX_CONTENT_LENGTH": max_file_bytes + MULTIPART_OVERHEAD_BYTES,
         "WEB_ORIGIN": os.getenv("WEB_ORIGIN", "http://localhost:5173"),
+        "ASSISTANT_API_ENDPOINT": os.getenv("ASSISTANT_API_ENDPOINT", "").strip(),
+        "ASSISTANT_API_KEY": os.getenv("ASSISTANT_API_KEY", "").strip(),
+        "ASSISTANT_MODEL": os.getenv("ASSISTANT_MODEL", "").strip(),
     }
 
 

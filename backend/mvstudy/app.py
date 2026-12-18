@@ -14,9 +14,10 @@ from flask_cors import CORS
 from .config import MULTIPART_OVERHEAD_BYTES, load_config
 from .db import build_engine, build_session_factory
 from .domains.analytics.routes import analytics_api
-from .domains.assistant import RUN_TOOLS, create_assistant_blueprint, health_api, run_catalog
+from .domains.assistant import ASSISTANT_TOOLS, create_assistant_blueprint, health_api, run_catalog
 from .domains.cases.routes import cases_api
 from .domains.experiments import experiments_api
+from .domains.knowledge.routes import knowledge_api
 from .domains.platform import load_current_actor
 from .domains.platform.routes import platform_api
 from .domains.teaching.routes import teaching_api
@@ -79,12 +80,13 @@ def create_app(config: dict | None = None) -> Flask:
     app.register_blueprint(platform_api)
     app.register_blueprint(analytics_api)
     app.register_blueprint(cases_api)
+    app.register_blueprint(knowledge_api)
     app.register_blueprint(private_review_api)
     app.register_blueprint(submissions_api)
     app.register_blueprint(teaching_api)
     app.register_blueprint(experiments_api)
     app.register_blueprint(health_api)
-    app.register_blueprint(create_assistant_blueprint(lambda: g.current_actor, RUN_TOOLS, run_catalog=run_catalog))
+    app.register_blueprint(create_assistant_blueprint(lambda: g.current_actor, ASSISTANT_TOOLS, run_catalog=run_catalog))
     return app
 
 
