@@ -6,6 +6,8 @@ from .services import (
     create_assignment, 
     get_gradebook, 
     grade_submission,
+    experiment_recipients,
+    submission_scores,
     list_assignments, # <--- 新增
     get_assignment,   # <--- 新增
     read_grade
@@ -20,6 +22,8 @@ __all__ = [
     "create_assignment",
     "get_gradebook",
     "grade_submission",
+    "experiment_recipients",
+    "submission_scores",
     "list_assignments",
     "get_assignment",
     "read_grade"

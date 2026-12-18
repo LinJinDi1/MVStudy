@@ -3,7 +3,7 @@
 对外只导出跨域需要的用例；模型与私有函数留在域内。
 """
 
-from .classes import list_members
+from .classes import class_exists, list_members
 from .files import (
     FileTooLarge, InvalidFile, create_file, file_transaction, file_upload_limit,
     read_bytes, read_file, safe_name,
@@ -20,6 +20,7 @@ __all__ = [
     "Role",
     "SchoolClass",
     "User",
+    "class_exists",
     "create_file",
     "file_transaction",
     "file_upload_limit",

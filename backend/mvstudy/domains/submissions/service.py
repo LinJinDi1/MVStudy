@@ -204,6 +204,15 @@ def _details(session, row):
     }
 
 
+def submission_versions(session, assignment_ids: set[str], cutoff: datetime):
+    """仅返回 E2 已选任务的版本和提交时间，不读取说明或文件。"""
+    query = select(
+        Submission.assignment_id, Submission.student_id, Submission.submission_id,
+        Submission.revision, Submission.submitted_at,
+    ).where(Submission.assignment_id.in_(assignment_ids), Submission.submitted_at < cutoff)
+    return session.execute(query).mappings().all()
+
+
 def list_latest_submissions(session, actor, assignment_id, student_id=None):
     """S2 gradebook projection, one row per authorized student who submitted."""
     allowed_student = _access(session, actor, assignment_id, student_id)

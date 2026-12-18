@@ -94,6 +94,18 @@ class OtherMetricsTest(unittest.TestCase):
 
 
 class AnalyticsSnapshotTest(unittest.TestCase):
+    def test_weekly_and_totals_share_the_exclusive_cutoff(self):
+        recipients, submissions, runs, events, grades = fixture()
+        cutoff = submissions[2]["submitted_at"]
+        for end, as_of in ((cutoff, AS_OF), (END, cutoff)):
+            with self.subTest(end=end, as_of=as_of):
+                result = build_analytics(
+                    class_id="c1", recipients=recipients[:4], submissions=submissions[:3],
+                    runs=runs, events=events, grades=grades, start=START, end=end, as_of=as_of,
+                )
+                self.assertEqual(result["submitted_pairs"], 1)
+                self.assertEqual(result["weekly"][0]["submitted_pairs"], 1)
+
     def test_switch_class_switches_summary_and_metrics(self):
         recipients, submissions, runs, events, grades = fixture()
         c1 = build_analytics(

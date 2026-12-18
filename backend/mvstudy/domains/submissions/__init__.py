@@ -2,11 +2,11 @@
 
 from .service import (
     deliver_submission_events, get_submission, list_latest_submissions,
-    list_submissions, read_submission_text,
+    list_submissions, read_submission_text, submission_versions,
 )
 from .teaching_access import SubmissionError
 
 __all__ = [
     "SubmissionError", "deliver_submission_events", "get_submission", "list_submissions",
-    "list_latest_submissions", "read_submission_text",
+    "list_latest_submissions", "read_submission_text", "submission_versions",
 ]

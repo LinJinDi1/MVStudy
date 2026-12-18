@@ -7,9 +7,6 @@ from sqlalchemy.orm import Session
 
 from .fake_snapshot import load_snapshot as load_demo_snapshot
 from .metrics import build_analytics
-from .real_snapshot import load_snapshot
-
-_TEACHER_RELATIONS = {"teacher", "head_teacher", "assistant", "ta", "owner", "manager"}
 
 
 class AnalyticsError(Exception):
@@ -30,7 +27,7 @@ def _authorize(actor: dict | None, class_id: str) -> None:
         return
     if role == "teacher":
         classes = actor.get("classes") or []
-        if any(c.get("class_id") == class_id and c.get("relation") in _TEACHER_RELATIONS
+        if any(c.get("class_id") == class_id and c.get("relation") == "teacher"
                for c in classes if isinstance(c, dict)):
             return
         raise AnalyticsError("not_found", "班级不存在或不在可读范围。", 404)
@@ -53,8 +50,13 @@ def _parse_range(source):
 def class_summary(session: Session | None, actor: dict | None, class_id: str, period) -> dict:
     _authorize(actor, class_id)
     start, end = _parse_range(period)
-    snap = (load_snapshot(class_id, session, start, end) if session is not None
-            else load_demo_snapshot(class_id))
+    if session is None:
+        snap = load_demo_snapshot(class_id)
+    else:
+        # 数据提供方也要引用 E1，避免在导入事件接口时初始化所有业务域。
+        from .real_snapshot import load_snapshot
+
+        snap = load_snapshot(class_id, session, start, end)
     if snap is None:
         raise AnalyticsError("not_found", "班级不存在。", 404)
     return build_analytics(class_id=class_id, start=start, end=end, **snap)

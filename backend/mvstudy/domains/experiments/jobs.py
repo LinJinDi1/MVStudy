@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from io import BytesIO
 from uuid import uuid4
 
@@ -180,6 +181,12 @@ def list_runs(session: Session, actor: dict, case_id=None, version=None) -> list
         validate_case(case_id, version)
         statement = statement.where(Run.case_id == case_id, Run.version == version)
     return [_public(row) for row in session.scalars(statement.order_by(Run.created_at.desc()))]
+
+
+def class_run_statuses(session: Session, class_id: str, start: datetime, end: datetime):
+    """E2 仅需要授权班级在区间内结束的运行状态。"""
+    query = select(Run.status).where(Run.class_id == class_id, Run.ended_at >= start, Run.ended_at < end)
+    return session.execute(query).mappings().all()
 
 
 def read_output(session: Session, actor: dict, run_id: str, file_id: str) -> bytes:
