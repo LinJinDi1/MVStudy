@@ -20,8 +20,8 @@ from mvstudy.domains.platform import File, read_bytes
 
 from . import access
 from .bindings import list_algorithm_bindings
-from .content import parse_material
-from .errors import not_found
+from .content import NOTEBOOK_TYPE, parse_material
+from .errors import CatalogError, not_found
 from .models import MATERIAL_KINDS, Case, CaseVersion, Material
 
 DEFAULT_LIMIT = 50
@@ -126,6 +126,27 @@ def read_case(session: Session, actor: dict | None, case_id: str, version: int) 
     }
 
 
+def _source(session: Session, file_id: str, base_dir: str | None = None) -> tuple[bytes, str]:
+    meta = session.get(File, file_id)
+    if meta is None:
+        raise FileNotFoundError
+    # 浏览器可能把 .ipynb 标作通用二进制；不能将损坏的单元格和输出当成普通代码。
+    media = NOTEBOOK_TYPE if meta.name.lower().endswith(".ipynb") else meta.media_type.lower()
+    return read_bytes(session, file_id, base_dir=base_dir), media
+
+
+def read_text_materials(session: Session, actor: dict, case_id: str, version: int):
+    """仅为 Q1 读取指定版本中本次可见的文本材料，保留其格式。"""
+    for item in read_case(session, actor, case_id, version)["materials"]:
+        if item["kind"] not in ("lecture", "code", "exercise", "answer", "reference"):
+            continue
+        try:
+            raw, media = _source(session, item["file_id"])
+        except (OSError, ValueError) as error:
+            raise CatalogError("service_unavailable", "课程材料暂时无法读取。", 503) from error
+        yield item, raw, media
+
+
 def read_material(
     session: Session,
     actor: dict | None,
@@ -153,13 +174,8 @@ def read_material(
     if material is None or not access.can_read_material(actor, material):
         raise not_found()
 
-    meta = session.get(File, material.file_id)
-    if meta is None:
-        return _unavailable(material, "文件缺失")
-
     try:
-        # 身份已在上面校验过；read_bytes 本身不看身份。
-        raw = read_bytes(session, material.file_id, base_dir=base_dir)
+        raw, media = _source(session, material.file_id, base_dir)
     except (FileNotFoundError, ValueError):
         # 元信息在库里、字节被移走或 storage_key 损坏：同样按缺件降级。
         return _unavailable(material, "文件缺失")
@@ -168,8 +184,8 @@ def read_material(
         "material_id": material.material_id,
         "kind": material.kind,
         "title": material.title,
-        "media_type": meta.media_type,
-        **parse_material(raw, material.kind, meta.media_type),
+        "media_type": media,
+        **parse_material(raw, material.kind, media),
     }
 
 

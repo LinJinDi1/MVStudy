@@ -132,14 +132,14 @@ def parse_material(raw: bytes | None, kind: str, media_type: str) -> dict:
         kind == "code" and _looks_like_notebook(raw)
     )
     try:
+        if is_notebook:
+            return {"available": True, "format": "notebook", **parse_notebook(raw)}
         if kind == "lecture" or media_type.startswith(MARKDOWN_TYPE):
             return {
                 "available": True,
                 "format": "markdown",
                 "sections": split_markdown(raw.decode("utf-8")),
             }
-        if is_notebook:
-            return {"available": True, "format": "notebook", **parse_notebook(raw)}
         if media_type.startswith("text/"):
             return {"available": True, "format": "text", "text": raw.decode("utf-8")}
     except (ContentError, UnicodeDecodeError) as error:

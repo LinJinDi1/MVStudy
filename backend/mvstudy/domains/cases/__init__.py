@@ -6,8 +6,8 @@
 """
 
 from .bindings import case_version_exists, is_algorithm_bound, list_algorithm_bindings
-from .catalog import list_cases, read_case, read_material
-from .content import parse_material
+from .catalog import list_cases, read_case, read_material, read_text_materials
+from .content import NOTEBOOK_TYPE, parse_material
 from .errors import CatalogError
 from .models import Case, CaseAlgorithm, CaseVersion, Material
 
@@ -17,6 +17,7 @@ __all__ = [
     "CaseVersion",
     "CatalogError",
     "Material",
+    "NOTEBOOK_TYPE",
     "case_version_exists",
     "is_algorithm_bound",
     "list_algorithm_bindings",
@@ -24,4 +25,5 @@ __all__ = [
     "parse_material",
     "read_case",
     "read_material",
+    "read_text_materials",
 ]

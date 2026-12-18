@@ -173,12 +173,21 @@ def test_q1_rejects_spoofed_context_and_never_invents_an_image_explanation(app, 
     assert (unsupported.status_code, unsupported.json["error"]["code"]) == (503, "service_unavailable")
 
 
-def test_q1_never_cites_a_broken_notebook_or_its_outputs(app, accounts):
+def test_q1_never_cites_a_broken_notebook_or_its_outputs(app, accounts, caplog):
     client = app.test_client()
     teacher = accounts["t01"]
-    files = [upload(client, teacher, raw, "lesson.ipynb") for raw in (
-        b'{"cells": null}', b'{"metadata": null, "cells": [{"source": "x=1", "outputs": ["private_output"]}]}',
-    )]
+    files = []
+    for raw, name, media in (
+        (b'{"cells": null}', "lesson.ipynb", "application/json"),
+        (b'{"metadata": null, "cells": [{"source": "x=1", "outputs": ["private_output"]}]}',
+         "valid.ipynb", "application/x-ipynb+json"),
+        (b'{"cells":[{"outputs":["private_output"]}]', "broken.txt", "application/x-ipynb+json"),
+        (b'{"cells":[{"outputs":["private_output"]}]', "broken.ipynb", "application/octet-stream"),
+        (b"\xffprivate_output", "bad.py", "text/plain"),
+    ):
+        response = client.post("/api/files", headers=teacher, data={"file": (BytesIO(raw), name, media)})
+        assert response.status_code == 201
+        files.append(response.json["file_id"])
     case = client.post("/api/cases", headers=teacher, json={
         "case_id": "notebooks", "title": "代码", "category": "CV", "level": "basic",
         "description": "课堂笔记本",
@@ -186,11 +195,32 @@ def test_q1_never_cites_a_broken_notebook_or_its_outputs(app, accounts):
                       for file in files],
     })
     assert case.status_code == 201, case.json
+    url = "/api/cases/notebooks/versions/1"
+    materials = client.get(url, headers=accounts["s01"]).json["materials"]
+    sources = [client.get(f"{url}/materials/{m['material_id']}", headers=accounts["s01"]).json
+               for m in materials]
+    assert sum(s["available"] for s in sources) == 1
     turn = client.post(TURNS, headers=accounts["s01"], json={
         "message": "private_output", "intent": "question", "case_id": "notebooks", "version": 1,
     })
     assert turn.status_code == 200, turn.json
     assert turn.json["result"]["status"] == "insufficient_evidence"
+    assert turn.json["result"]["citations"] == []
+    assert "notebook" in caplog.text and "UTF-8" in caplog.text and "private_output" not in caplog.text
+
+
+def test_missing_material_is_a_service_failure_not_lack_of_evidence(app, accounts, tmp_path):
+    app.config["FILE_STORAGE_DIR"] = str(tmp_path)
+    client = app.test_client()
+    context = {"case_id": app.config["CASE_ID"], "version": 1}
+    question = "高阈值负责什么？"
+    for url, body in (("/api/questions", {"question": question}),
+                      (TURNS, {"intent": "question", "message": question})):
+        response = client.post(url, headers=accounts["s01"], json={**context, **body})
+        assert (response.status_code, response.json["error"]["code"]) == (503, "service_unavailable")
+        assert str(tmp_path) not in response.get_data(as_text=True)
+    with app.extensions["engine"].connect() as conn:
+        assert conn.execute(text("SELECT type, status FROM learning_events")).all() == [("tool.finished", "failed")]
 
 
 @pytest.fixture

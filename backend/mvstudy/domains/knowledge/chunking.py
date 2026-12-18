@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import ast      #能读懂代码结构，认出这个def是函数，那个class是类
+import logging
 
-from mvstudy.domains.cases import parse_material
+from mvstudy.domains.cases import NOTEBOOK_TYPE, parse_material
 
 from .models import Chunk, Material
 
@@ -97,9 +98,10 @@ def chunk_material(material: Material) -> list[Chunk]:
         return _chunk_lecture(material)
     if material.kind in ("code", "notebook"):
         # 沿用 C1 的原始单元格序号、截断边界和输出过滤。
-        media = "application/x-ipynb+json" if material.kind == "notebook" else "text/plain"
+        media = NOTEBOOK_TYPE if material.kind == "notebook" else "text/plain"
         data = parse_material(material.content.encode("utf-8"), "code", media)
         if not data["available"]:
+            logging.getLogger(__name__).warning("跳过无法解析的 notebook")
             return []
         if data["format"] == "notebook":
             return [

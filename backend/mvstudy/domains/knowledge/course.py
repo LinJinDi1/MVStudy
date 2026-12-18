@@ -1,11 +1,12 @@
 """正式 Q1：按 C1 可见版本读取材料，答案与提问事件共用调用方事务。"""
 
+import logging
 from datetime import datetime, timezone
 from uuid import uuid4
 
 from mvstudy.domains.analytics import record_event
-from mvstudy.domains.cases import read_case
-from mvstudy.domains.platform import read_bytes, read_file
+from mvstudy.domains.cases import NOTEBOOK_TYPE, read_text_materials
+from mvstudy.domains.platform import read_file
 
 from .answer_events import make_answer_event
 from .models import Material
@@ -19,16 +20,13 @@ class QuestionError(Exception):
 
 
 def _materials(session, actor, case_id, version):
-    # F1 的内部读取不验权，只能用 C1 本次返回的可见文件编号。
-    case = read_case(session, actor, case_id, version)
-    for item in case["materials"]:
-        kind = item["kind"]
-        if kind not in ("lecture", "code", "exercise", "answer", "reference"):
-            continue
+    for item, raw, media in read_text_materials(session, actor, case_id, version):
         try:
-            content = read_bytes(session, item["file_id"]).decode("utf-8")
-        except (FileNotFoundError, ValueError):
+            content = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            logging.getLogger(__name__).warning("跳过无法解码的课程材料 (UTF-8)")
             continue
+        kind = "notebook" if media == NOTEBOOK_TYPE else item["kind"]
         yield Material(item["material_id"], case_id, version, kind, item["title"],
                        item["visibility"], content)
 
