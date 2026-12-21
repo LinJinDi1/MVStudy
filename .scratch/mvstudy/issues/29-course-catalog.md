@@ -2,20 +2,24 @@
 
 **Parent:** [2 号 Spec](../../../docs/task-02-spec.md) · [共享契约与关闭规则](../../../docs/development.md)
 
-**What to build:** 按照实验室授权清单录入实际材料及版本，把 15 个案例的原理、代码、数据和习题覆盖情况交给教学方。
+**What to build:** 按项目确认的自制课程清单发布 15 个版本化案例，交付原理、可运行代码、样图、习题、教师参考答案和算法绑定。
 
 **Blocked by:** [12 — 发布新版本并重开旧版](12-publish.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
-| 外部前置 | 解锁条件 |
-|---|---|
-| 真实接入 | 需从课程持有人取得 15 项资料清单、材料版本及使用权限（2 号）。 |
+- [x] [课程台账及导入说明](../../../backend/mvstudy/domains/cases/course_v1/README.md)逐项链接 15 个 v1 目录；共 75 份实物，无缺件。案例与算法一一绑定。
+- [x] 逐课核对师生可见范围，验证重复导入、冲突回滚、v2 发布及 v1 旧地址。
 
-- [ ] 每项有真实来源、版本和材料台账；打开入口可定位到各自资料，缺件记录责任人。
-- [ ] 抽查教师材料与学生显示范围；变动的已有案例保留旧链接。
+## 验收（2026-12-21）
 
-## 交付检查（2026-12-09）：候选台账已收到，正式课程仍待授权
+项目方确认没有可取得的原始实验室课程，改用本项目自编课程与合成样图。实现 `1224465`，前置 12 号已在基线。新增的 6 个算法版本由迁移 0012 登记，仅供绑定，实际执行验收见[30 号](30-course-algorithms.md)。
+
+- PostgreSQL 16 隔离库运行 `python -m alembic upgrade head`、`python -m alembic check` 及 `python -m mvstudy.domains.cases.course_pack --owner u-t01`，新增 15 个案例、75 份 F1 文件。重复导入不新增、不回退；第 15 个编号冲突时整批撤销。
+- `python -m pytest -q backend/mvstudy/domains/cases tests/test_cases_catalog.py tests/test_course_pack.py backend/mvstudy/domains/experiments/test_single_run.py` 通过 98 项；迁移往返与域内测试 44 项通过。两条旧迁移分支升级后保留旧材料、绑定和自定义算法，重升后新增算子等待 worker 自检。
+- `npm run build --prefix frontend`、`python tools/check_layout.py` 通过。无头 Edge 对正式 Flask 应用实测学生筛选 Canny、查看 4 项并下载样图和代码，文件与课程包一致；教师在 390 像素宽页面查看 HSV 的 5 项。学生猜测答案材料号、文件号均返回 404。
+
+## 历史记录（2026-12-09，以下候选台账和后续安排已被自制课程替代）
 
 2 号交付包 `MVStudy-task02-cases-29-catalog-20261209.zip` 的 `deliverables/` 包含十五个案例的说明、案例登记 CSV 和材料台账 CSV。原包由交付双方留存；本仓库只收工单记录，不发布材料正文或生成脚本。
 
