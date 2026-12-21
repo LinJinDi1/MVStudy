@@ -75,11 +75,26 @@ class ImageUnderstandingTest(unittest.TestCase):
         self.assertNotIn("local_image_file", rec.missing)
         self.assertIn("authorized_vision_model", rec.missing)
 
-    def test_未落库的标注图仍如实报图片缺件(self):
-        """COCO 标注图只有来源链接、无本地文件，应同时报图片与模型缺件。"""
+    def test_已落库的标注图不再报图片缺件(self):
+        """COCO 真实样本已落库：缺的是模型而非图片本体。"""
+        from mvstudy.domains.knowledge.image_understanding import local_image_path
         rec = understand(ANNOTATED, "图中是什么", STUDENT, "mv-06-maskrcnn-coco")
-        self.assertIn("local_image_file", rec.missing)
+        coco = next(m for m in IMAGE_MATERIALS
+                    if m.case_id == "mv-06-maskrcnn-coco" and m.kind == ANNOTATED)
+        self.assertTrue(coco.has_local_file)
+        self.assertIsNotNone(local_image_path(coco))
+        self.assertNotIn("local_image_file", rec.missing)
         self.assertIn("authorized_vision_model", rec.missing)
+
+    def test_训练曲线图已落库(self):
+        """ResNet Figure4 训练曲线从论文提取落库，图片本体不再缺。"""
+        from mvstudy.domains.knowledge.image_understanding import local_image_path
+        rec = understand(CURVE, "图中是什么", STUDENT, "mv-02-resnet-imagenet")
+        curve = next(m for m in IMAGE_MATERIALS
+                     if m.case_id == "mv-02-resnet-imagenet" and m.kind == CURVE)
+        self.assertTrue(curve.has_local_file)
+        self.assertIsNotNone(local_image_path(curve))
+        self.assertNotIn("local_image_file", rec.missing)
 
     def test_接入获准适配器后能形成完整留痕(self):
         def fake_vision(image_bytes, question, actor):

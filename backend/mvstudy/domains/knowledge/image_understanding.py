@@ -104,6 +104,12 @@ class UnderstandingRecord:
 LOCAL_SAMPLES: dict[tuple[str, str], str] = {
     ("mv-01-lenet-mnist", PLAIN_IMAGE):
         "backend/mvstudy/domains/knowledge/data/samples/mnist_train_0_label5.png",
+    ("mv-06-maskrcnn-coco", ANNOTATED):
+        "backend/mvstudy/domains/knowledge/data/samples/coco_zebra_000000000009.jpg",
+    ("mv-11-hrnet-pose", ANNOTATED):
+        "backend/mvstudy/domains/knowledge/data/samples/coco_zebra_000000000009.jpg",
+    ("mv-02-resnet-imagenet", CURVE):
+        "backend/mvstudy/domains/knowledge/data/samples/resnet_fig4_curves.png",
 }
 
 

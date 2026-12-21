@@ -1,6 +1,13 @@
-# 31 号票可选依赖：语义嵌入（本地模型，0 API 费用、材料不外发）。
-# 仅在需要跑语义对照评测时安装：
+# 31 号票可选依赖：本地模型（0 API 费用、课程材料不外发）。
+# 仅在需要跑语义对照评测 / 图像看图评测时安装：
 #   pip install -r backend/requirements-ml.txt
-# 不装也能跑关键词 / 字面哈希评测（run_eval.py --no-semantic）。
+# 不装也能跑关键词 / 字面哈希评测（run_eval.py --no-semantic）与非模型的图像留痕测试。
 sentence-transformers>=3.0,<4
+# 视觉理解适配器（Qwen2.5-VL 本地推理）：
+transformers>=4.49,<5
+accelerate               # Qwen2.5-VL device_map 加载所需
+torchvision              # Qwen2.5-VL 图像处理器依赖（版本需与 torch 匹配）
+qwen-vl-utils>=0.0.8
+pymupdf>=1.23            # 从论文 PDF 提取训练曲线图
 # 国内下载模型权重需设镜像：HF_ENDPOINT=https://hf-mirror.com
+# 首次运行需下载约 6-7GB 视觉模型权重到本机缓存（不进入 Git）。
