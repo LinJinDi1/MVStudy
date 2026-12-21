@@ -43,11 +43,17 @@ class LocalVisionAdapter:
             from transformers import AutoModelForImageTextToText, AutoProcessor
 
             self._processor = AutoProcessor.from_pretrained(MODEL_ID)
-            self._model = AutoModelForImageTextToText.from_pretrained(
-                MODEL_ID,
-                torch_dtype=torch.float16 if torch.cuda.is_available() else "auto",
-                device_map="auto",
-            )
+            # 不用 device_map="auto"：CPU 环境内存紧张时它把 lm_head 等权重
+            # offload 到 meta device，generate 时抛 KeyError: 'lm_head.weight'。
+            # 显式 dtype 并整体加载，保证输出层权重一定在。
+            if torch.cuda.is_available():
+                self._model = AutoModelForImageTextToText.from_pretrained(
+                    MODEL_ID, torch_dtype=torch.float16, device_map="auto"
+                )
+            else:
+                self._model = AutoModelForImageTextToText.from_pretrained(
+                    MODEL_ID, torch_dtype=torch.bfloat16
+                )
             self._model.eval()
         return self._processor, self._model
 

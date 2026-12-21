@@ -16,6 +16,8 @@ class CitationTest(unittest.TestCase):
         cls.app = Flask(__name__)
         cls.app.extensions["knowledge_materials"] = COURSE_MATERIALS
         cls.app.extensions["knowledge_actor"] = STUDENT
+        # 05 号票测的是引用装配与权限，不涉及检索算法；显式用关键词避免加载语义模型。
+        cls.app.extensions["knowledge_retriever"] = "keyword"
         cls.app.register_blueprint(knowledge_api)
         cls.client = cls.app.test_client()
 
@@ -42,12 +44,12 @@ class CitationTest(unittest.TestCase):
         self.assertIn("m-answer", ids)
 
     def test_answer_has_citations(self):
-        result = answer_question("高阈值的作用", COURSE_MATERIALS, STUDENT)
+        result = answer_question("高阈值的作用", COURSE_MATERIALS, STUDENT, retriever="keyword")
         self.assertEqual(result["status"], "answered")
         self.assertTrue(result["citations"])
 
     def test_insufficient_evidence(self):
-        result = answer_question("今天天气如何xyz", COURSE_MATERIALS, STUDENT)
+        result = answer_question("今天天气如何xyz", COURSE_MATERIALS, STUDENT, retriever="keyword")
         self.assertEqual(result["status"], "insufficient_evidence")
         self.assertEqual(result["citations"], [])
 

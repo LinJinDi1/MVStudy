@@ -83,7 +83,31 @@
    无依据每类 ≥5，数量达标但分类口径不同，代码类因缺件未单列）。
 4. **案例 15 Inception-v3 代码仍缺**：超出教学检索范围，未补。
 
+## 已完成：会议反馈三项补齐（2026-12-21）
+
+会议反馈指出三个验收缺口，逐条补齐：
+
+1. **正式问答改用语义检索**（原缺口：正式问答仍走关键词，语义模型只用于独立评测）。
+   - `semantic_service.py`：复用 31 号票评测的嵌入模型，进程内缓存索引与模型；
+     `service.py` 默认 `retriever="semantic"`，关键词保留为可注入降级路径；
+     `routes.py` 从 `app.extensions["knowledge_retriever"]` 读策略。
+   - 结果带 `retriever` 字段留痕；权限过滤与无依据阈值拒绝沿用原链路。
+2. **视觉模型接入正式 HTTP 接口**（原缺口：Q1 未注册进主应用，视觉只有离线脚本）。
+   - `app.py` 注册 `knowledge_api`（此前只注册了 platform/cases/private_review，
+     `/api/questions` 从未挂到正式应用）；`routes.py` 新增 `POST /api/images/understand`，
+     默认本地视觉适配器、可注入替身；缺模型返回 200 + insufficient_evidence，不是 503。
+   - 顺带修复 `visual_adapter.py` 在 CPU 内存紧张时 `device_map="auto"` 把
+     `lm_head` offload 到 meta device 导致 `KeyError: 'lm_head.weight'` 的问题。
+3. **标注图真正验证**（原缺口：用的是未叠加掩码的 COCO 原图）。
+   - `build_annotated_sample.py`：用 COCO val2017 官方 segmentation 叠加 55 个实例掩码
+     生成标注可视化图 `data/samples/coco_annotated_470924.png`（9 类、含 person/chair/pizza）。
+     完整标注 JSON（20MB）不进 Git，仅留脚本与一张小图。
+   - `image_understanding.py` 把标注图类别指向该掩码图；`run_annotated_eval.py` 真实推理，
+     模型正确识别"被高亮标注的物体"为人/食物/餐具，留痕见 `data/annotated_eval_report.md`。
+   - MNIST 误判与 COCO 原图核对仍保留在 `image_eval_report.md`，不掩盖模型能力边界。
+
 测试证据（Python 3.13、`.venv`、`PYTHONPATH=backend`）：
-- `python -m pytest backend/mvstudy/domains/ -q`：257 passed，知识域 54 passed，无回归。
-- 新增测试：`test_visual_adapter.py`(5) `test_run_image_eval.py`(2) 及图像落库断言更新。
+- `python -m pytest backend/mvstudy/domains/ -q`：知识域 70 passed（新增
+  `test_semantic_service.py` 6、`test_visual_route.py` 5、`test_build_annotated_sample.py` 2），无回归。
 - 三方案文本评测仍为语义 35/35、关键词 31/35、哈希 28/35（见 `data/eval_report.md`）。
+- 标注图真实推理 `answered`，模型版本 Qwen2.5-VL-3B，见 `data/annotated_eval_report.md`。

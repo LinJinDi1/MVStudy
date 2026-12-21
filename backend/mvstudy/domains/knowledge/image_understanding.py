@@ -99,13 +99,15 @@ class UnderstandingRecord:
     missing: list[str] = field(default_factory=list)
 
 
-# 已落库的真实图片样本（项目组下载，位于受控存储 var/files/samples）。
-# 键 = (case_id, kind)；值 = 相对仓库根的路径。COCO / 训练曲线仍只有来源链接。
+# 已落库的真实图片样本（项目组下载，位于受控存储 data/samples）。
+# 键 = (case_id, kind)；值 = 相对仓库根的路径。
 LOCAL_SAMPLES: dict[tuple[str, str], str] = {
     ("mv-01-lenet-mnist", PLAIN_IMAGE):
         "backend/mvstudy/domains/knowledge/data/samples/mnist_train_0_label5.png",
+    # 标注图：用 COCO val2017 官方实例标注叠加的真实掩码可视化图（非原图）。
+    # 由 build_annotated_sample.py 从 000000470924.jpg + instances_val2017.json 生成。
     ("mv-06-maskrcnn-coco", ANNOTATED):
-        "backend/mvstudy/domains/knowledge/data/samples/coco_zebra_000000000009.jpg",
+        "backend/mvstudy/domains/knowledge/data/samples/coco_annotated_470924.png",
     ("mv-11-hrnet-pose", ANNOTATED):
         "backend/mvstudy/domains/knowledge/data/samples/coco_zebra_000000000009.jpg",
     ("mv-02-resnet-imagenet", CURVE):

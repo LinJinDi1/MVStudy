@@ -26,6 +26,7 @@ class AnswerEventTest(unittest.TestCase):
             question="高阈值的作用", materials=COURSE_MATERIALS, actor=STUDENT,
             event_id=event_id, store=self.store,
             class_id="class-a", occurred_at="2026-12-02T21:00:00Z",
+            retriever="keyword",
         )
         first = answer_with_event(**kwargs)
         second = answer_with_event(**kwargs)  # 同一 event_id 重放
@@ -37,7 +38,7 @@ class AnswerEventTest(unittest.TestCase):
         self.assertFalse(second["event"]["inserted"], "重放不重复计数")
 
     def test_事件内容符合E1且不泄露题目与答案原文(self):
-        result = answer_question("高阈值的作用", COURSE_MATERIALS, STUDENT)
+        result = answer_question("高阈值的作用", COURSE_MATERIALS, STUDENT, retriever="keyword")
         event = make_answer_event(
             result, STUDENT, event_id="q-answer-002",
             class_id="class-a", occurred_at="2026-12-02T21:00:00Z",
@@ -56,12 +57,13 @@ class AnswerEventTest(unittest.TestCase):
         self.assertNotIn("citations", row)
 
     def test_无依据回答也记事件且状态为insufficient_evidence(self):
-        result = answer_question("量子纠缠的哲学意义", COURSE_MATERIALS, STUDENT)
+        result = answer_question("量子纠缠的哲学意义", COURSE_MATERIALS, STUDENT, retriever="keyword")
         self.assertEqual(result["status"], "insufficient_evidence")
         answer_with_event(
             question="量子纠缠的哲学意义", materials=COURSE_MATERIALS, actor=STUDENT,
             event_id="q-answer-003", store=self.store,
             class_id="class-a", occurred_at="2026-12-02T21:00:00Z",
+            retriever="keyword",
         )
         self.assertEqual(self.store["q-answer-003"]["status"], "insufficient_evidence")
 
