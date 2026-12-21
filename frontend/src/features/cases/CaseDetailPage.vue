@@ -61,9 +61,10 @@ const missing = ref(false);
  * 14 号票：只有绑定了算法的版本才有实验入口。
  * 阅读版（algorithms 为空）不显示按钮——不是隐藏，而是这个版本确实没有可运行的东西。
  */
-const experimentPath = computed(
-  () => `/cases/${caseId.value}/versions/${version.value}/experiments`,
-);
+const experimentPath = computed(() => ({
+  path: `/cases/${caseId.value}/versions/${version.value}/experiments`,
+  query: { sample: detail.value?.materials.find((m) => m.kind === "dataset")?.material_id },
+}));
 const algorithmLabels = computed(() =>
   (detail.value?.algorithms ?? [])
     .map((item) => `${item.algorithm_id} v${item.algorithm_version}`)
@@ -300,9 +301,25 @@ watch([caseId, version], load, { immediate: true });
         <!-- 纯文本（习题常见）。 -->
         <template v-else-if="contentOf(material.material_id)?.format === 'text'">
           <pre class="body">{{ contentOf(material.material_id)?.text }}</pre>
+          <a
+            v-if="material.kind === 'code' && contentOf(material.material_id)?.media_type === 'text/x-python'"
+            class="download"
+            :href="'data:text/plain;charset=utf-8,' + encodeURIComponent(contentOf(material.material_id)?.text ?? '')"
+            download="example.py"
+          >下载 example.py</a>
         </template>
 
-        <!-- 二进制：只报文件编号，不给下载链接（见手册 9.2，接口状态待定）。 -->
+        <template v-else-if="contentOf(material.material_id)?.png_base64">
+          <img
+            class="sample"
+            :src="'data:image/png;base64,' + contentOf(material.material_id)?.png_base64"
+            :alt="detail.title + '：' + material.title"
+          />
+          <a class="download" :href="'data:image/png;base64,' + contentOf(material.material_id)?.png_base64" download="sample.png">
+            下载 sample.png
+          </a>
+        </template>
+
         <template v-else>
           <p class="state">
             二进制材料，本页不内嵌展示。文件编号
@@ -444,6 +461,18 @@ h2 {
 }
 .primary:hover {
   background: #1e40af;
+}
+.sample {
+  display: block;
+  max-width: 100%;
+  border-radius: 6px;
+}
+.download {
+  display: inline-block;
+  padding: 12px 0 4px;
+  color: #1d4ed8;
+  font-size: 14px;
+  text-underline-offset: 3px;
 }
 .material-head {
   display: flex;

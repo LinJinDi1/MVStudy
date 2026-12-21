@@ -1,4 +1,4 @@
-"""0009 与登记目录共用的课程算法 v1 快照。新版本另建定义，不能改写已有绑定。"""
+"""按迁移分别冻结算法快照；新版本另建定义，不能改写已有绑定。"""
 
 from __future__ import annotations
 
@@ -105,4 +105,31 @@ COURSE_ALGORITHMS = [
         "operation": _choice(["erode", "dilate", "open", "close"], "open", "形态学操作"),
         "kernel_size": _int(1, 31, 3, "结构元素尺寸（奇数）"),
     }, "经方形结构元素处理的二值图"),
+]
+
+# 0012：与原有八个本地算子、edge/1 组成十五个无权重实验。
+ADDITIONAL_ALGORITHMS = [
+    _spec("equalize", "直方图均衡化", "local_equalize", {
+        "strength": _int(0, 100, 100, "均衡图混合比例（%）"),
+    }, "灰度分布拉开的增强图"),
+    _spec("canny", "Canny 边缘检测", "local_canny", {
+        "low": _int(0, 255, 50, "低阈值"),
+        "high": _int(0, 255, 150, "高阈值"),
+    }, "黑底上的细白边缘"),
+    _spec("hough-lines", "概率霍夫线段检测", "local_hough_lines", {
+        "min_length": _int(1, 4096, 60, "最短线段（像素）"),
+        "max_gap": _int(0, 256, 10, "允许的断点间距（像素）"),
+    }, "在原图上用橙色标记长线段"),
+    _spec("harris", "Harris 角点检测", "local_harris", {
+        "quality": _int(1, 99, 10, "相对最大响应的阈值（%）"),
+    }, "用橙色标记强角点响应区"),
+    _spec("hsv-segment", "HSV 颜色分割", "local_hsv_segment", {
+        "hue_min": _int(0, 179, 35, "色相下限"),
+        "hue_max": _int(0, 179, 85, "色相上限"),
+        "min_saturation": _int(0, 255, 80, "最小饱和度"),
+    }, "目标色域为白色，其余为黑色"),
+    _spec("contours", "外轮廓检测", "local_contours", {
+        "threshold": _int(0, 255, 127, "亮区阈值"),
+        "min_area": _int(1, 16777216, 300, "最小轮廓面积（平方像素）"),
+    }, "橙色外轮廓，忽略小区域和内孔"),
 ]

@@ -37,6 +37,6 @@
 
 ## Further Notes
 
-课程范围以获准的 15 项实际清单为准，阅读组件可用自制材料开工。
+课程范围已确认为[自制课程 v1](../backend/mvstudy/domains/cases/course_v1/README.md)的 15 项。每项发布讲义、Python 示例、样图、习题和仅教职工可见的自制参考答案。保留已发布版本和原有案例链接。
 
 **关联工单（按依赖领取）：** [02 从目录读 Markdown 和 notebook](../.scratch/mvstudy/issues/02-read-case.md) · [12 发布新版本并重开旧版](../.scratch/mvstudy/issues/12-publish.md) · [14 从指定案例版本启动匹配的实验](../.scratch/mvstudy/issues/14-launch.md) · [29 交付十五项实际课程案例](../.scratch/mvstudy/issues/29-course-catalog.md)

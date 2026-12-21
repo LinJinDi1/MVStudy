@@ -13,11 +13,13 @@
 
 from __future__ import annotations
 
+import base64
 import json
 
 # 单份材料最多解析这么多章节 / 单元格；超出部分截断并标记，避免恶意大文件拖垮进程。
 MAX_CELLS = 500
 MAX_SECTIONS = 200
+MAX_SAMPLE_BYTES = 1024 * 1024
 
 MARKDOWN_TYPE = "text/markdown"
 NOTEBOOK_TYPE = "application/x-ipynb+json"
@@ -145,7 +147,11 @@ def parse_material(raw: bytes | None, kind: str, media_type: str) -> dict:
     except (ContentError, UnicodeDecodeError) as error:
         return {"available": False, "reason": f"无法解析：{error}"}
 
-    return {"available": True, "format": "binary"}
+    result = {"available": True, "format": "binary"}
+    if (kind == "dataset" and media_type == "image/png" and len(raw) <= MAX_SAMPLE_BYTES
+            and raw.startswith(b"\x89PNG\r\n\x1a\n")):
+        result["png_base64"] = base64.b64encode(raw).decode("ascii")
+    return result
 
 
 def _looks_like_notebook(raw: bytes) -> bool:

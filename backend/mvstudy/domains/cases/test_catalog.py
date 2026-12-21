@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import unittest
-from types import SimpleNamespace
 
 from mvstudy.domains.cases.access import (
     can_manage_cases,
@@ -24,6 +23,7 @@ from mvstudy.domains.cases.access import (
 )
 from mvstudy.domains.cases.content import (
     MAX_CELLS,
+    MAX_SAMPLE_BYTES,
     MAX_SECTIONS,
     ContentError,
     parse_material,
@@ -31,6 +31,7 @@ from mvstudy.domains.cases.content import (
     split_markdown,
 )
 from mvstudy.domains.cases.errors import CatalogError
+from mvstudy.domains.cases.models import Material
 from mvstudy.domains.cases.publish import _validate
 
 STUDENT = {"user_id": "u1", "role_id": "student", "permissions": ["case.read"]}
@@ -46,8 +47,8 @@ def notebook(cells: list[dict], language: str = "python") -> bytes:
     ).encode("utf-8")
 
 
-def material(visibility: str) -> SimpleNamespace:
-    return SimpleNamespace(visibility=visibility)
+def material(visibility: str) -> Material:
+    return Material(visibility=visibility)
 
 
 class MarkdownSplitTest(unittest.TestCase):
@@ -175,6 +176,12 @@ class MaterialDispatchTest(unittest.TestCase):
     def test_binary_is_not_decoded(self):
         payload = parse_material(b"\x00\x01\x02", "dataset", "application/octet-stream")
         self.assertEqual(payload, {"available": True, "format": "binary"})
+
+    def test_only_small_png_datasets_are_inlined(self):
+        header = b"\x89PNG\r\n\x1a\n"
+        self.assertNotIn("png_base64", parse_material(b"not png", "dataset", "image/png"))
+        self.assertNotIn("png_base64", parse_material(header, "answer", "image/png"))
+        self.assertNotIn("png_base64", parse_material(header + bytes(MAX_SAMPLE_BYTES), "dataset", "image/png"))
 
     def test_broken_markdown_degrades_instead_of_raising(self):
         payload = parse_material(b"\xff\xfe\x00", "lecture", "text/markdown")

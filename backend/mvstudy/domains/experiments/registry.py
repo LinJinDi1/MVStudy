@@ -8,7 +8,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
-from .course_catalog import COURSE_ALGORITHMS
+from .course_catalog import ADDITIONAL_ALGORITHMS, COURSE_ALGORITHMS
 
 # 每个登记项：id + version 联合唯一。input_schema 用 JSON Schema 描述 params。
 _REGISTRY: dict[tuple[str, str], dict[str, Any]] = {
@@ -44,8 +44,7 @@ _REGISTRY: dict[tuple[str, str], dict[str, Any]] = {
     }
 }
 
-# 30 号票：15 项课程算法全部登记，id+version 联合唯一
-for _item in COURSE_ALGORITHMS:
+for _item in COURSE_ALGORITHMS + ADDITIONAL_ALGORITHMS:
     _REGISTRY[(_item["algorithm_id"], _item["algorithm_version"])] = _item
 
 # 固定绑定只用于无库的样例宿主；正式绑定由 C2 发布。
@@ -72,10 +71,12 @@ def available(spec: dict) -> bool:
 
 def list_algorithms(case_id: str | None = None, version: int | None = None) -> list[dict[str, Any]]:
     """无库演示仅执行 edge；正式 A1 由 jobs.catalog 读取实际部署与案例绑定。"""
-    if case_id is not None or version is not None:
-        keys = _CASE_ALGORITHMS.get((case_id, version), [])
-        return [deepcopy(_REGISTRY[k]) for k in keys]
-    return [deepcopy(v) for v in _REGISTRY.values() if v["entry"] == "local_edge"]
+    if case_id is None and version is None:
+        return [deepcopy(v) for v in _REGISTRY.values() if v["entry"] == "local_edge"]
+    if case_id is None or version is None:
+        return []
+    keys = _CASE_ALGORITHMS.get((case_id, version), [])
+    return [deepcopy(_REGISTRY[k]) for k in keys]
 
 
 def case_version_visible(case_id: str, version: int) -> bool:

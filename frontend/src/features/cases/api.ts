@@ -62,6 +62,7 @@ export type MaterialContent = {
   /** "未提供" / "文件缺失" / "无法解析：…" —— 直接可以显示给人看。 */
   reason?: string;
   media_type?: string;
+  png_base64?: string;
   format?: "markdown" | "notebook" | "text" | "binary";
   sections?: MaterialSection[];
   cells?: MaterialCell[];

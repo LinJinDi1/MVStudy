@@ -40,11 +40,25 @@ def create_case(
 ) -> dict:
     """新建一个案例，并发布它的 v1。"""
 
-    access.require_case_manager(actor)
+    try:
+        result = stage_case(session, actor, payload)
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise CatalogError(
+            "case_exists", "该案例编号已存在，请改用发布新版本。", 409
+        ) from error
+    except Exception:
+        session.rollback()
+        raise
+    return result
 
+
+def stage_case(session: Session, actor: dict | None, payload: dict | None) -> dict:
+    """与 F1 批量入库共用 C2 校验和写入；由调用方统一提交。"""
+    actor = access.require_case_manager(actor)
     body = _validate(payload)
-
-    case_id = payload.get("case_id")
+    case_id = (payload or {}).get("case_id")
     if not isinstance(case_id, str) or not CASE_ID_PATTERN.fullmatch(case_id.strip()):
         raise invalid(
             "case_id 必须是 2~63 位小写字母、数字或连字符，且以字母或数字开头。"
@@ -55,22 +69,11 @@ def create_case(
     if session.get(Case, case_id) is not None:
         raise CatalogError("case_exists", "该案例编号已存在，请改用发布新版本。", 409)
 
-    try:
-        session.add(Case(case_id=case_id, current_version=1))
-        session.add(_version_row(case_id, 1, body))
-        session.flush()
-        _write_materials(session, case_id, 1, body["materials"])
-        _write_algorithms(session, case_id, 1, body["algorithms"])
-        session.commit()
-    except IntegrityError as error:
-        # 唯一可能撞的约束就是 cases 主键（并发下两个请求同时过了上面的检查）。
-        session.rollback()
-        raise CatalogError(
-            "case_exists", "该案例编号已存在，请改用发布新版本。", 409
-        ) from error
-    except Exception:
-        session.rollback()
-        raise
+    session.add(Case(case_id=case_id, current_version=1))
+    session.add(_version_row(case_id, 1, body))
+    session.flush()
+    _write_materials(session, case_id, 1, body["materials"])
+    _write_algorithms(session, case_id, 1, body["algorithms"])
     return {"case_id": case_id, "version": 1}
 
 
@@ -79,7 +82,7 @@ def publish_version(
 ) -> dict:
     """在已有案例下发布下一个版本，并把 current_version 拨过去。"""
 
-    access.require_case_manager(actor)
+    actor = access.require_case_manager(actor)
 
     # 锁住案例行：两个教师同时发布时，第二个会等第一个提交后再取版本号。
     # 不加锁的话两人都算出 max(version)+1，后提交的那个撞主键。

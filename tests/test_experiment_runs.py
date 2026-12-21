@@ -84,14 +84,17 @@ def test_upgrade_preserves_original_and_new_bindings(tmp_path_factory, branch):
             command.check(config)
             with engine.begin() as conn:
                 conn.execute(text("INSERT INTO case_algorithms VALUES ('demo-edge',1,'sobel','1')"))
+                conn.execute(text("INSERT INTO case_algorithms VALUES ('demo-edge',1,'canny','1')"))
             command.downgrade(config, "0008_case_algorithms")
             assert "runs" not in inspect(engine).get_table_names()
             command.upgrade(config, "head")
             with engine.connect() as conn:
                 assert conn.execute(text("SELECT * FROM materials ORDER BY material_id")).all() == before
-                assert conn.scalar(text("SELECT count(*) FROM algorithms")) == 17
+                assert conn.scalar(text("SELECT count(*) FROM algorithms")) == 23
+                assert conn.scalar(text("SELECT deployed FROM algorithms WHERE algorithm_id='canny'")) is False
                 assert conn.scalar(text("SELECT timeout_s FROM algorithms WHERE algorithm_id='custom'")) == 17
-                assert conn.scalars(text("SELECT algorithm_id FROM case_algorithms ORDER BY algorithm_id")).all() == ["edge", "sobel"]
+                saved = conn.scalars(text("SELECT algorithm_id FROM case_algorithms ORDER BY algorithm_id"))
+                assert saved.all() == ["canny", "edge", "sobel"]
         finally:
             engine.dispose()
 
