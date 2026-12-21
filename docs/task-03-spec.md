@@ -37,6 +37,6 @@
 
 ## Further Notes
 
-先用受控小算子跑通软件路径；正式验收按实验室算子逐一登记。
+正式验收按[自制课程的 15 项本地实验](../backend/mvstudy/domains/experiments/COURSE_ALGORITHMS.md)逐一执行并下载产物。原有 7 个需权重的扩展入口保留，不计入本次课程清单。
 
 **关联工单（按依赖领取）：** [03 运行一个预登记的本地教学样例](../.scratch/mvstudy/issues/03-single-run.md) · [13 按版本查找登记算法](../.scratch/mvstudy/issues/13-registry.md) · [20 把实验变成可追踪的运行记录](../.scratch/mvstudy/issues/20-jobs.md) · [30 从十五个案例运行配套教学算法](../.scratch/mvstudy/issues/30-course-algorithms.md)

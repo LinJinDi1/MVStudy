@@ -15,7 +15,7 @@ python -m mvstudy.domains.cases.course_pack --owner u-t01
 
 首次应显示「新增 15 项」。再执行同一导入命令应显示「新增 0 项，已存在且一致 15 项」。导入者必须已启用、有 case.read，且为教师或持有 case.write。文件经 F1 入私有卷，案例和绑定经 C2 在同一事务发布。编号相同而 v1 不符时整批回滚；已有新版本不会被拨回 v1。修订请通过 C2 发布新版，不改写此目录的归档。
 
-管理员在「角色权限」为需要实验的学生、教师勾选「提交运行」（run.create），保留 case.read 和原有权限。启动 [Web 与实验 worker](../../experiments/COURSE_ALGORITHMS.md) 后，从首页「课程案例」打开一项查看讲义、代码和样图。
+启动 [Web 与实验 worker](../../experiments/COURSE_ALGORITHMS.md) 后，管理员在「角色权限」为需要实验的学生、教师勾选 `run.create` 并保存，保留 `case.read` 和原有权限。从首页「课程案例」打开一项，点「启动实验」，确认样图已带入后点「运行算法」。也可以点击样图换成自己的图片。
 
 ## 课堂与本地复现
 

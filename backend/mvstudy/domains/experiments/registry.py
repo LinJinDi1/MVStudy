@@ -8,7 +8,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
-from .course_catalog import ADDITIONAL_ALGORITHMS, COURSE_ALGORITHMS
+from .course_catalog import WORKER_ALGORITHMS
 
 # 每个登记项：id + version 联合唯一。input_schema 用 JSON Schema 描述 params。
 _REGISTRY: dict[tuple[str, str], dict[str, Any]] = {
@@ -44,7 +44,7 @@ _REGISTRY: dict[tuple[str, str], dict[str, Any]] = {
     }
 }
 
-for _item in COURSE_ALGORITHMS + ADDITIONAL_ALGORITHMS:
+for _item in WORKER_ALGORITHMS:
     _REGISTRY[(_item["algorithm_id"], _item["algorithm_version"])] = _item
 
 # 固定绑定只用于无库的样例宿主；正式绑定由 C2 发布。
@@ -136,8 +136,10 @@ def validate_params(spec: dict[str, Any], params: dict[str, Any]) -> tuple[dict[
             return {}, f"缺少参数：{name}"
 
     # 参数间限制由 3 号负责（A1 契约）；双阈值必须 low < high。
-    if spec["algorithm_id"] == "edge" and merged.get("low", 0) >= merged.get("high", 0):
+    if spec["algorithm_id"] in ("edge", "canny") and merged["low"] >= merged["high"]:
         return {}, "低阈值必须小于高阈值。"
+    if spec["algorithm_id"] == "hsv-segment" and merged["hue_min"] > merged["hue_max"]:
+        return {}, "色相下限不能大于上限。"
     # 30 号票：奇数核约束（高斯/形态学结构元素）
     for key in ("filter_size", "kernel_size"):
         if key in merged and merged[key] % 2 != 1:

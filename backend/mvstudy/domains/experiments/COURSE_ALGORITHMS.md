@@ -1,6 +1,6 @@
 # 在线实验：部署与验收
 
-正式链路是 **C2 发布版本 → A1 选算法 → F1 上传 → A2 入队 → worker 执行 → A3 查结果 → F1 下载**。Web 不装 OpenCV 或模型也能提供页面和 API。数据库中保留 2 号已有的绑定，另登记 15 个课程版本；登记不会自动创建或修改任何课程案例。
+从「课程案例」打开[自制课程](../cases/course_v1/README.md)，点「启动实验」即可带入该版样图。点「运行算法」后，浏览器把样图或替换的图片上传为本人的 F1 输入，A2 入队，独立 worker 计算，A3 返回结果和下载入口。15 项都使用 CPU，不需要模型、权重、GPU 或联网推理。Web 端不需要安装 OpenCV。
 
 ## 启动
 
@@ -19,7 +19,15 @@ py -3.12 -m venv .venv-worker
 
 已有作业评审时，回退到 0008 会被评审约束拒绝。成功降回 0008 会删除运行记录、产物关联和学习事件；保留算法登记、案例绑定与 F1 文件。恢复历史运行需用备份。
 
-在两个终端分别运行以下两组命令。只在空的开发库初始化[平台种子](../platform/README.md#开发种子)。
+迁移 0012 追加 6 个算子，保留原始登记、案例版本与绑定。迁移本身不导入课程；在仓库根用 Web 环境执行以下命令。只在空的开发库初始化[平台种子](../platform/README.md#开发种子)，已有库请换成现有教师的用户编号。
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path backend).Path
+# 仅空开发库：.\.venv-web\Scripts\python -m mvstudy.domains.platform.seed
+.\.venv-web\Scripts\python -m mvstudy.domains.cases.course_pack --owner u-t01
+```
+
+在两个终端分别运行以下两组命令。升级后要重启 worker，完成依赖自检后 A1 才会列出新增的可运行版本。
 
 ```powershell
 # 终端一：正式 Web 入口
@@ -44,22 +52,33 @@ $env:PYTHONPATH = (Resolve-Path backend).Path
 
 **输入和资源**：每次一张 PNG/JPEG，单帧、两边均不超过 4096 像素。F1 输入和输出各受单文件上限约束，默认 512 KiB；压缩的 JPEG 转成 PNG 后可能更大。CPU 算子和 edge 超时 30 秒，模型 120 秒，工位示例 180 秒。OpenCV 计算使用一个线程。中文标注需 Windows 微软雅黑或 Linux 的 Noto Sans CJK 字体。
 
-## 课程版本 1 的实测范围
+## 课程 v1：15 组样图与实际结果
 
-参数、默认值、入口及预期产物见 [v1 登记快照](course_catalog.py)。新封装另建版本及迁移，不改既有快照。下表使用 64×64 的 8×8 自制棋盘格（左上白）和默认参数；8 项均通过测试案例发布、独立子进程、受控下载。统计值来自同一输入的算子实测，不是正式教学素材的验收结果。
+2026-12-21，本机 PostgreSQL 16、正式 Flask 应用、编译后的 Vue 页面和独立 worker。管理员保留原权限并为学生开启 `run.create`，学生在 Edge 逐项启动、运行、下载。下表各行均为案例 v1、算法版本 `1`；案例编号是 `cv-序号-算法编号`，如 `cv-11-canny`。每个链接指向实际输入（384×240 PNG），同目录有 `example.py`。15 个下载结果均与独立执行示例所得 PNG 逐像素一致。
 
-| algorithm_id | 本机结果 |
-|---|---|
-| preprocess | 高斯滤波后二值化，4096 像素中 2048 个亮点 |
-| camera-calib | 标出 7×7 共 49 个内角点；只做角点检测，不估算相机内参 |
-| image-annotate | 居中标注 object，边框从 (12,12) 到 (51,51) |
-| binary-segment | 2048 个前景像素；勾选反转后逐像素互补 |
-| template-ocr | 8 邻域下得到 1 个相连候选区；不做字符识别 |
-| sobel | 双方向、阈值 80，1596 个边缘像素 |
-| orb | OpenCV ORB 检出 132 个特征点；数量可能随 OpenCV 版本变化 |
-| morphology | 3×3 开运算前后均为 2048 个前景像素；另验 4096×4096 全白图用 31×31 腐蚀，剩余 4066×4066 |
+统一启动命令见上方；依赖为 [worker 环境](requirements-worker.txt)，本次 Python 3.12.9、Pillow 11.3.0、NumPy 2.5.5、OpenCV 4.14.0。每项使用默认值。表中耗时是这次 A3 的 `elapsed_ms`，不包含排队等待。不同 OpenCV 版本的特征点和线段可能略有差异。
 
-### 尚需模型和实际课程的 7 项
+| 序号 · 算法 / 样图 | 默认参数与范围 | 应看到的特征及本次实测 | 毫秒 |
+|---|---|---|---:|
+| [01 preprocess](../cases/course_v1/preprocess/sample.png) | filter_size=3（1–31 奇数），threshold=128（0–255） | 平滑后保留三个亮斑，白像素 14332 | 1099 |
+| [02 camera-calib](../cases/course_v1/camera-calib/sample.png) | board_width=7，board_height=7（均为 3–20） | 标记 49 个内角点，不估算相机内参 | 1090 |
+| [03 image-annotate](../cases/course_v1/image-annotate/sample.png) | label=object（1–40 字符），box_w=40，box_h=40（均为 1–1000） | 标注中心零件，框 (172,100) 至 (211,139) | 1054 |
+| [04 binary-segment](../cases/course_v1/binary-segment/sample.png) | threshold=127（0–255），invert=false（布尔） | 保留中、右两枚圆片，白像素 13538 | 1157 |
+| [05 template-ocr](../cases/course_v1/template-ocr/sample.png) | min_area=20（1–10000），invert=false（布尔） | 4 个字符候选框，无碎点框，不识别文字 | 1128 |
+| [06 sobel](../cases/course_v1/sobel/sample.png) | threshold=80（1–255），direction=both（x / y / both） | 窗格横竖边均有响应，8380 个边缘像素 | 1087 |
+| [07 orb](../cases/course_v1/orb/sample.png) | max_features=300（10–2000） | 在图案、焊盘周围标出特征点，示例保留 300 个 | 1438 |
+| [08 morphology](../cases/course_v1/morphology/sample.png) | operation=open（erode / dilate / open / close），kernel_size=3（1–31 奇数） | 去掉孤点与细线，前景 13717 → 13659 像素 | 1118 |
+| [09 edge](../cases/course_v1/edge/sample.png) | low=50，high=150（0–255，low < high） | 水平差分，中条灰边、右条白边各 608 像素 | 942 |
+| [10 equalize](../cases/course_v1/equalize/sample.png) | strength=100（0–100%） | 表盘灰度 100–128 拉伸至 0–255 | 1075 |
+| [11 canny](../cases/course_v1/canny/sample.png) | low=50，high=150（0–255，low < high） | 左侧 559 个白边像素，右半幅全黑 | 1090 |
+| [12 hough-lines](../cases/course_v1/hough-lines/sample.png) | min_length=60（1–4096），max_gap=10（0–256） | 橙线覆盖两侧斜线和地平线，共标出 16 条线段 | 1152 |
+| [13 harris](../cases/course_v1/harris/sample.png) | quality=10（1–99%） | 前两组拐角标橙，248 个着色像素 | 1137 |
+| [14 hsv-segment](../cases/course_v1/hsv-segment/sample.png) | hue_min=35，hue_max=85（0–179，下限 ≤ 上限），min_saturation=80（0–255） | 上中、左下两枚绿色圆片，白像素 10802 | 1145 |
+| [15 contours](../cases/course_v1/contours/sample.png) | threshold=127（0–255），min_area=300（1–16777216） | 3 条外轮廓，内孔无标记；面积下限改 5000 后剩 2 条 | 1199 |
+
+输入约束以 A1 的 `input_schema` 为准，见 [edge 登记](registry.py)和[其余快照](course_catalog.py)。C2 发布后旧案例始终绑定原算法版本；新增封装另建版本及迁移。
+
+## 另存的 7 个模型扩展（不计入上述课程）
 
 仅验证适配器的参数传递、输出解析和缺权重行为。由算法持有人提供可信的本地权重、相符的 Ultralytics 任务类型和类别、设备、样例和预期结果。在独立 worker 环境安装匹配的 torch 和 ultralytics；通过以下环境变量指向本地文件，`EXPERIMENT_DEVICE` 默认 `cpu`。变更后重启 worker，重新核对 A1 和实际输出。
 
@@ -81,7 +100,7 @@ A1 区分“已登记”和“已部署”：worker 启动时检查包和文件�
 
 ```powershell
 $env:PYTHONPATH = (Resolve-Path backend).Path
-.\.venv-worker\Scripts\python -m pytest -q backend/mvstudy/domains/experiments backend/mvstudy/domains/analytics/test_events.py tests/test_experiment_runs.py tests/test_cases_catalog.py
+.\.venv-worker\Scripts\python -m pytest -q backend/mvstudy/domains/experiments backend/mvstudy/domains/analytics/test_events.py tests/test_experiment_runs.py tests/test_cases_catalog.py tests/test_course_pack.py
 python tools/check_layout.py
 npm run build --prefix frontend
 ```

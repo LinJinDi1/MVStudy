@@ -133,3 +133,5 @@ ADDITIONAL_ALGORITHMS = [
         "min_area": _int(1, 16777216, 300, "最小轮廓面积（平方像素）"),
     }, "橙色外轮廓，忽略小区域和内孔"),
 ]
+
+WORKER_ALGORITHMS = COURSE_ALGORITHMS + ADDITIONAL_ALGORITHMS

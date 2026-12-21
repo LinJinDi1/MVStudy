@@ -18,7 +18,7 @@ from mvstudy.db import build_engine
 from mvstudy.domains.platform import FileTooLarge, file_transaction, read_file
 
 from . import events, registry
-from .course_catalog import COURSE_ALGORITHMS
+from .course_catalog import WORKER_ALGORITHMS
 from .jobs import RUNNER_LOCK, RunError
 from .models import Algorithm, Run, RunOutput
 
@@ -106,7 +106,7 @@ def run_forever(*, once: bool = False) -> int:
             if not conn.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": RUNNER_LOCK}):
                 raise RuntimeError("当前数据库已有实验调度器运行。")
             # Web 与算法环境隔离，只由拿到锁的 worker 报告可运行版本。
-            for spec in COURSE_ALGORITHMS:
+            for spec in WORKER_ALGORITHMS:
                 conn.execute(update(Algorithm).where(
                     Algorithm.algorithm_id == spec["algorithm_id"],
                     Algorithm.algorithm_version == spec["algorithm_version"],
