@@ -31,6 +31,7 @@
 | 键 · 方法/路径 | 调用方、权限与输入 | 成功示例 | 失败示例 |
 |---|---|---|---|
 | C1 GET /cases；GET /cases/{case_id}/versions/{version} | 学生/教师/授权管理员；列表筛 q/category/level；详情指定版 | 列表 items 含 case_id/version/title/category/level；详情另含 description、materials:[{material_id:"m1",kind:"lecture",file_id:"f1",title:"原理"}]、algorithms:[{algorithm_id:"edge",algorithm_version:"1"}] | 404 not_found |
+| C1 GET /cases/{case_id}/versions/{version}/materials/{material_id} | case.read；只取该版可见的材料，staff 另需教师角色或 case.write | available、format、章节或正文等；不超过 1 MiB 的 PNG 数据样图在 binary 结果附 png_base64，可预览、下载或作为本人 F1 上传。其他二进制不内嵌 | 404 not_found（含越权、错版）；缺件返回 available=false |
 | C2 POST /cases；POST /cases/{case_id}/versions | 案例维护权限；title/category/level/description、materials:[{kind,file_id,title,visibility}]、algorithms:[{algorithm_id,algorithm_version}]；2 写，3/4/5 引用 | 201 {case_id:"edge-case",version:1}；修订产生下一版本 | 400 unknown_algorithm / invalid_material |
 | A1 GET /algorithms | 3 提供给 2/6 和实验页；已授权用户，可按 case_id/version 筛 | {items:[{algorithm_id:"edge",algorithm_version:"1",name:"边缘检测",input_schema:{…},output_schema:{…},timeout_s:30}]} | 404 not_found（指定案例版本不可见） |
 | A2 POST /runs | 实验页、6；有 case.read 和 run.create。{case_id:"edge-case",version:1,algorithm_id:"edge",algorithm_version:"1",input_file_id:"img1",params:{low:50,high:150}}，课堂情境可附本人所属的 class_id | 202 {run_id:"r1",status:"queued"} | 400 invalid_params；404 not_found（文件、班级或绑定）；413 payload_too_large；503 service_unavailable（未部署） |

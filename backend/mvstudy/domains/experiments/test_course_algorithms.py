@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 
 from . import registry
-from .course_catalog import COURSE_ALGORITHMS
+from .course_catalog import COURSE_ALGORITHMS, WORKER_ALGORITHMS
 
 np = pytest.importorskip("numpy")
 pytest.importorskip("cv2")
@@ -27,16 +27,17 @@ def sample_image(tmp_path: Path) -> str:
     return str(p)
 
 
-def test_registry_has_15_course_algorithms():
+def test_registry_preserves_0009_and_registers_0012():
     assert len(COURSE_ALGORITHMS) == 15
-    assert len({a["algorithm_id"] for a in COURSE_ALGORITHMS}) == 15
-    for item in COURSE_ALGORITHMS:
+    assert len({a["algorithm_id"] for a in WORKER_ALGORITHMS}) == 21
+    for item in WORKER_ALGORITHMS:
         spec = registry.get_algorithm(item["algorithm_id"], "1")
         assert spec is not None, f"{item['algorithm_id']} 未登记"
+        assert spec["entry"] in ops.ENTRYPOINTS
 
 
 def test_every_algorithm_has_required_registration_fields():
-    for item in COURSE_ALGORITHMS:
+    for item in WORKER_ALGORITHMS:
         for field in ("algorithm_version", "name", "command", "dependencies",
                       "weights", "input", "input_schema", "output_schema",
                       "expected_output", "measured_result", "timeout_s", "entry"):
@@ -46,15 +47,15 @@ def test_every_algorithm_has_required_registration_fields():
 
 def test_pending_items_are_honestly_marked():
     """深度学习项不得伪装成已实测。"""
-    pending = [a for a in COURSE_ALGORITHMS if "待部署" in a["measured_result"]]
+    pending = [a for a in WORKER_ALGORITHMS if "待部署" in a["measured_result"]]
     assert len(pending) == 7, [a["algorithm_id"] for a in pending]
     for item in pending:
         assert item["kind"] in ("deep_learning", "pipeline")
 
 
 def test_traditional_items_are_verified_local():
-    verified = [a for a in COURSE_ALGORITHMS if "本机实测" in a["measured_result"]]
-    assert len(verified) == 8
+    verified = [a for a in WORKER_ALGORITHMS if "本机实测" in a["measured_result"]]
+    assert len(verified) == 14  # edge/1 是单独登记的 Pillow 算子。
     for item in verified:
         assert item["kind"] == "classical_cv"
 
@@ -70,9 +71,13 @@ def test_traditional_items_are_verified_local():
     ("deep-classify", {"top_k": 0, "confidence": 0.5}, "不能小于"),
     ("sobel", {"threshold": 80, "direction": "z"}, "以下之一"),
     ("morphology", {"operation": "erode", "kernel_size": 2}, "奇数"),
+    ("canny", {"low": 150}, "低阈值"),
+    ("hsv-segment", {"hue_min": 86, "hue_max": 85}, "色相"),
+    ("hough-lines", {"min_length": 0}, "不能小于"),
 ])
 def test_invalid_params_rejected_before_queue(algorithm_id, bad_params, keyword):
     spec = registry.get_algorithm(algorithm_id, "1")
+    assert spec is not None
     merged, err = registry.validate_params(spec, bad_params)
     assert err, f"{algorithm_id} 应拒绝非法参数"
     assert keyword in err, err
@@ -87,10 +92,17 @@ def test_invalid_params_rejected_before_queue(algorithm_id, bad_params, keyword)
     ("sobel", "local_sobel", {"threshold": 80, "direction": "both"}, lambda d: d["edge_pixels"] > 0),
     ("orb", "local_orb", {"max_features": 50}, lambda d: d["method"] == "ORB" and 0 < d["keypoints"] <= 50),
     ("morphology", "local_morphology", {"operation": "open", "kernel_size": 3}, lambda d: d["foreground_after"] > 0),
+    ("equalize", "local_equalize", {"strength": 0}, lambda d: (d["minimum"], d["maximum"]) == (0, 255)),
+    ("canny", "local_canny", {"low": 50, "high": 150}, lambda d: 0 < d["edge_pixels"] < 4096),
+    ("hough-lines", "local_hough_lines", {"min_length": 100, "max_gap": 0}, lambda d: d["line_count"] == 0),
+    ("harris", "local_harris", {"quality": 10}, lambda d: 0 < d["marked_pixels"] < 4096),
+    ("hsv-segment", "local_hsv_segment", {"hue_min": 0, "hue_max": 179, "min_saturation": 1},
+     lambda d: d["foreground_pixels"] == 0),
+    ("contours", "local_contours", {"threshold": 255, "min_area": 1}, lambda d: d["contour_count"] == 0),
 ])
 def test_traditional_operator_produces_real_output(sample_image, tmp_path, algorithm_id, entry, params, check):
     spec = registry.get_algorithm(algorithm_id, "1")
-    assert spec["entry"] == entry
+    assert spec is not None and spec["entry"] == entry
     fn = ops.ENTRYPOINTS[entry]
     out = tmp_path / f"{entry}.png"
     detail = fn(sample_image, params, str(out))

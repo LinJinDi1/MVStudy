@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import { readMaterial } from '../cases'
 import { currentActor } from '../platform'
 import {
   fetchInput, fetchOutput, getRun, listAlgorithms, registerLocalImage, submitRun,
@@ -69,7 +70,7 @@ function choose(id: string) {
 
 // 同一历史条目刷新或返回时，只按原账号恢复编号与表单，状态和图片始终重新授权取回。
 const scope = computed(() => `${userId.value}:${caseId.value}:${version.value}`)
-watch(scope, async () => {
+watch([scope, () => route.query.sample], async () => {
   setImage(null)
   const active = context
   catalog.value = { items: [] }
@@ -96,6 +97,14 @@ watch(scope, async () => {
       }
     } else if (data.items[0]) {
       choose(keyOf(data.items[0]))
+      const sample = route.query.sample
+      if (canRun.value && typeof sample === 'string' && sample) {
+        const material = await readMaterial(caseId.value, version.value, sample)
+        if (active !== context || !material.png_base64) return
+        // C1 授权阅读，提交时仍走原有 F1 上传，不能借用教师的文件编号。
+        const bytes = Uint8Array.from(atob(material.png_base64), c => c.charCodeAt(0))
+        setImage(new File([bytes], 'sample.png', { type: 'image/png' }))
+      }
     }
   } catch (e) {
     if (active === context) error.value = e instanceof Error ? e.message : '无法加载算法目录'
@@ -199,7 +208,10 @@ async function poll(runId: string, active: number) {
         <h2>输入图片</h2>
         <label class="drop">
           <input type="file" accept="image/png,image/jpeg" aria-label="选择图片" :disabled="busy" @change="onFile" />
-          <img v-if="preview" :src="preview" alt="输入预览" />
+          <template v-if="preview">
+            <img :src="preview" alt="输入预览" />
+            <small>点击图片可更换</small>
+          </template>
           <template v-else>
             <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor"
                  stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -282,7 +294,7 @@ h2 { font-size: 17px; }
 .case { font-size: 14px; overflow-wrap: anywhere; }
 .grid { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 20px; align-items: start; }
 .panel { background: #fff; border: 1px solid #dde4ee; border-radius: 14px; padding: 22px; min-width: 0; }
-.drop { position: relative; display: grid; place-items: center; align-content: center; gap: 6px; margin-top: 14px;
+.drop { position: relative; display: grid; place-items: center; align-content: center; gap: 8px; margin-top: 14px; padding: 10px;
   border: 1px dashed #91adcf; border-radius: 10px; min-height: 156px; background: #f7faff; color: #1d57b8; font-size: 14px; }
 .drop:focus-within { outline: 2px solid #2563eb; outline-offset: 3px; }
 .drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }

@@ -2,7 +2,7 @@
 
 **领票从[开工索引](docs/development.md)开始，写代码先在下表找归属。** 正式平台共用一套 Flask 后端和一套 Vue 前端。一个业务域在两端使用同一个英文目录名；学生、教师和独立助教入口共用领域能力。
 
-运行在线实验时，除 Web 服务外还需启动[独立实验 worker](backend/mvstudy/domains/experiments/COURSE_ALGORITHMS.md)。同一数据库只启动一个调度器。[助教的五种工具与服务状态](backend/mvstudy/domains/assistant/README.md)说明了自然语言路由、授权范围和同一实验队列的用法。
+用[自制课程包](backend/mvstudy/domains/cases/course_v1/README.md)一次导入 15 个案例、75 份文件和版本绑定。运行在线实验时，除 Web 服务外还需启动[独立实验 worker](backend/mvstudy/domains/experiments/COURSE_ALGORITHMS.md)。同一数据库只启动一个调度器。[助教的五种工具与服务状态](backend/mvstudy/domains/assistant/README.md)说明了自然语言路由、授权范围和同一实验队列的用法。
 
 ## 文件放在哪里
 

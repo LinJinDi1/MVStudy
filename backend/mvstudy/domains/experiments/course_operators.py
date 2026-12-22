@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
@@ -99,8 +100,8 @@ def local_sobel(source, params, output):
         dy = cv.Sobel(pixels, cv.CV_32F, 0, 1)
         magnitude = cv.magnitude(dx, dy)
     else:
-        dx, dy = (1, 0) if direction == "x" else (0, 1)
-        magnitude = np.abs(cv.Sobel(pixels, cv.CV_32F, dx, dy))
+        order_x, order_y = (1, 0) if direction == "x" else (0, 1)
+        magnitude = np.abs(cv.Sobel(pixels, cv.CV_32F, order_x, order_y))
     mask = (magnitude >= params["threshold"]).astype(np.uint8) * 255
     _save(mask, output)
     return {"edge_pixels": cv.countNonZero(mask)}
@@ -109,10 +110,11 @@ def local_sobel(source, params, output):
 def local_orb(source, params, output):
     pixels = np.asarray(_load(source))
     limit = params["max_features"]
-    detector = cv.ORB_create(nfeatures=limit, edgeThreshold=5, patchSize=15, fastThreshold=5)
-    points = detector.detectAndCompute(pixels, None)[0] if min(pixels.shape) > 1 else []
-    points = sorted(points, key=lambda point: point.response, reverse=True)[:limit]
-    overlay = cv.drawKeypoints(pixels, points, None, color=(0, 255, 0))
+    detector = cv.ORB.create(nfeatures=limit, edgeThreshold=5, patchSize=15, fastThreshold=5)
+    detected = detector.detectAndCompute(pixels, None)[0] if min(pixels.shape) > 1 else []
+    points = sorted(detected, key=lambda point: point.response, reverse=True)[:limit]
+    overlay = np.empty((*pixels.shape, 3), dtype=np.uint8)
+    cv.drawKeypoints(pixels, points, overlay, color=(0, 255, 0))
     _save(overlay, output)
     return {"method": "ORB", "keypoints": len(points)}
 
@@ -126,6 +128,63 @@ def local_morphology(source, params, output):
                              borderType=cv.BORDER_CONSTANT, borderValue=0)
     _save(result, output)
     return {"foreground_before": cv.countNonZero(mask), "foreground_after": cv.countNonZero(result)}
+
+
+def local_equalize(source, params, output):
+    gray = np.asarray(_load(source))
+    alpha = params["strength"] / 100
+    result = cv.addWeighted(cv.equalizeHist(gray), alpha, gray, 1 - alpha, 0)
+    _save(result, output)
+    return {"minimum": int(result.min()), "maximum": int(result.max())}
+
+
+def local_canny(source, params, output):
+    edges = cv.Canny(np.asarray(_load(source)), params["low"], params["high"])
+    _save(edges, output)
+    return {"edge_pixels": cv.countNonZero(edges)}
+
+
+def local_hough_lines(source, params, output):
+    image = _load(source, "RGB")
+    edges = cv.Canny(np.asarray(image.convert("L")), 50, 150)
+    lines = cv.HoughLinesP(edges, 1, np.pi / 180, 30, minLineLength=params["min_length"],
+                           maxLineGap=params["max_gap"])
+    overlay = np.array(image)
+    if lines is not None:
+        for x1, y1, x2, y2 in lines[:, 0]:
+            cv.line(overlay, (x1, y1), (x2, y2), (255, 70, 0), 2)
+    _save(overlay, output)
+    return {"line_count": 0 if lines is None else len(lines)}
+
+
+def local_harris(source, params, output):
+    gray = np.asarray(_load(source))
+    response = cv.cornerHarris(gray, blockSize=2, ksize=3, k=0.04)
+    peaks = cv.dilate(response, np.ones((3, 3), np.uint8))
+    mask = peaks > max(0, response.max()) * (params["quality"] / 100)
+    overlay = cv.cvtColor(gray, cv.COLOR_GRAY2RGB)
+    overlay[mask] = (255, 70, 0)
+    _save(overlay, output)
+    return {"marked_pixels": int(mask.sum())}
+
+
+def local_hsv_segment(source, params, output):
+    hsv = cv.cvtColor(np.asarray(_load(source, "RGB")), cv.COLOR_RGB2HSV)
+    mask = cv.inRange(hsv, (params["hue_min"], params["min_saturation"], 50),
+                      (params["hue_max"], 255, 255))
+    _save(mask, output)
+    return {"foreground_pixels": cv.countNonZero(mask)}
+
+
+def local_contours(source, params, output):
+    gray = np.asarray(_load(source))
+    _, mask = cv.threshold(gray, params["threshold"], 255, cv.THRESH_BINARY)
+    contours, _ = cv.findContours(mask, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
+    kept = [curve for curve in contours if cv.contourArea(curve) >= params["min_area"]]
+    overlay = cv.cvtColor(gray, cv.COLOR_GRAY2RGB)
+    cv.drawContours(overlay, kept, -1, (255, 70, 0), 2)
+    _save(overlay, output)
+    return {"contour_count": len(kept)}
 
 
 def _load_model(path):
@@ -154,7 +213,7 @@ def _infer(source, params, output, *, spec):
         top = [(result.names[int(i)], float(probabilities[i])) for i in indices
                if probabilities[i] >= params["confidence"]]
         text = "\n".join(f"{name} {score:.1%}" for name, score in top) or "No match"
-        detail = {"top_k": top}
+        detail: dict[str, object] = {"top_k": top}
     else:
         image = Image.fromarray(cv.cvtColor(result.plot(), cv.COLOR_BGR2RGB))
         count = len(result.boxes)
@@ -166,7 +225,7 @@ def _infer(source, params, output, *, spec):
     return detail
 
 
-ENTRYPOINTS = {
+ENTRYPOINTS: dict[str, Callable[..., dict]] = {
     "local_preprocess": local_preprocess,
     "local_camera_calib": local_camera_calib,
     "local_annotate": local_annotate,
@@ -175,5 +234,11 @@ ENTRYPOINTS = {
     "local_sobel": local_sobel,
     "local_orb": local_orb,
     "local_morphology": local_morphology,
+    "local_equalize": local_equalize,
+    "local_canny": local_canny,
+    "local_hough_lines": local_hough_lines,
+    "local_harris": local_harris,
+    "local_hsv_segment": local_hsv_segment,
+    "local_contours": local_contours,
     **{spec["entry"]: partial(_infer, spec=spec) for spec in COURSE_ALGORITHMS if spec["weights"]},
 }
